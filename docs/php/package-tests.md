@@ -11,7 +11,7 @@ Everything else is what [Laravel package tests](../laravel/package-tests.md) des
 
 And the `js` job, once, for a package with a `package.json`: its typecheck, lint and test scripts, and ESLint, Prettier and Stylelint when no script runs them, as described in [Laravel package tests](../laravel/package-tests.md#what-it-does) (`js: false` turns it off).
 
-The matrix job names leave Laravel out (`P8.5 - prefer-stable - ubuntu-latest`).
+The matrix job names leave Laravel out (`P8.5 - prefer-stable - ubuntu-latest`). [Variants](../laravel/package-tests.md#variants) work the same, on the highest PHP version of the matrix.
 
 ## Customizing the matrix
 
