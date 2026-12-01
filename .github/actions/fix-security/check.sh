@@ -8,6 +8,8 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/../lib/inputs.sh"
 # shellcheck source=SCRIPTDIR/../lib/language.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../lib/language.sh"
+# shellcheck source=SCRIPTDIR/../lib/findings.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/findings.sh"
 
 case "$FIX_ON" in
   high) levels='["high"]' ;;
@@ -30,14 +32,9 @@ skip() {
 reviewed=$(git rev-parse --verify --quiet "$HEAD_SHA^{commit}" || true)
 [ "$(git rev-parse HEAD)" = "$reviewed" ] || skip "The branch has moved past the reviewed commit; the newer run handles it"
 
-marker="<!-- claude-security-review -->"
-stored=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments?per_page=100" \
-  --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | contains(\"$marker\"))) | .body
-    | [capture(\"<!-- claude-security-review-findings: (?<data>[A-Za-z0-9+/=]+) -->\").data][0] // \"\"")
-stored=${stored%%$'\n'*}
-jq -n --arg data "$stored" --argjson levels "$levels" '
-  (try ($data | @base64d | fromjson) catch []) | if type == "array" then . else [] end
-  | map(select(type == "object" and .status == "open" and (.severity as $s | $levels | index($s))))' > "$FINDINGS"
+stored=$(stored_findings "$PR_NUMBER")
+decode_findings "$stored" \
+  | jq --argjson levels "$levels" 'map(select(.status == "open" and (.severity as $s | $levels | index($s))))' > "$FINDINGS"
 count=$(jq length "$FINDINGS")
 [ "$count" -gt 0 ] || skip "No open security finding at $FIX_ON or above"
 
