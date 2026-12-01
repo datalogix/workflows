@@ -154,8 +154,9 @@ export async function renderProjectWorkflow(answers, existing = '', branch = 'ma
   else if (answers.jsTests === false) managed['js-tests'] = 'false';
   if (answers.e2e === undefined) keep('e2e');
   else if (answers.e2e === false) managed.e2e = 'false';
+  // none and sqlite are the default (SQLite for Laravel), so they are not written
   if (answers.database === undefined) keep('database');
-  else if (answers.database !== 'none') managed.database = answers.database;
+  else if (!['none', 'sqlite'].includes(answers.database)) managed.database = answers.database;
   Object.assign(managed, toolInputs(answers, current));
 
   const kept = Object.entries(current).filter(([key]) => !MANAGED.includes(key));

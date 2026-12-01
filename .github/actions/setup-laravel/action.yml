@@ -1,5 +1,5 @@
 name: Setup Laravel
-description: Prepares a Laravel or PHP app with PHP, Node, dependencies, a migrated database (SQLite for Laravel, the one .env.test points at for Symfony with Doctrine), built frontend assets and the Laravel Boost MCP config
+description: Prepares a Laravel or PHP app with PHP, Node, dependencies, a migrated database (SQLite or the server of the database input for Laravel, the one .env.test points at for Symfony with Doctrine), built frontend assets and the Laravel Boost MCP config
 
 inputs:
   php-version:
@@ -11,6 +11,9 @@ inputs:
   coverage:
     description: Coverage driver for PHP (none, pcov or xdebug); a driver slows the tests down
     default: none
+  database:
+    description: Database of a Laravel app's tests (sqlite, postgres, mysql or mariadb); a server must already run on 127.0.0.1 with the credentials of laravel-app-tests' service (app/app on PostgreSQL, root/root on MySQL and MariaDB, database app). It also adds the server's PDO extension
+    default: sqlite
 
 outputs:
   mcp-config:
@@ -21,10 +24,25 @@ runs:
   using: composite
 
   steps:
+    - name: Check database input
+      shell: bash
+      env:
+        DATABASE: ${{ inputs.database }}
+      run: |
+        case "$DATABASE" in
+          sqlite | postgres | mysql | mariadb) ;;
+          *)
+            echo "::error::database '$DATABASE' is not supported; use sqlite, postgres, mysql or mariadb"
+            exit 1
+            ;;
+        esac
+
     - name: Detect PHP extensions
       id: extensions
       if: hashFiles('composer.json') != ''
       shell: bash
+      env:
+        DATABASE: ${{ inputs.database }}
       run: |
         # Base extensions plus every ext-* required by the project or its locked dependencies
         required=$(
@@ -35,6 +53,11 @@ runs:
             fi
           } | sed -n 's/^ext-//p'
         )
+        # The PDO driver of the database server
+        case "$DATABASE" in
+          postgres) required="$required pdo_pgsql" ;;
+          mysql | mariadb) required="$required pdo_mysql" ;;
+        esac
         # shellcheck disable=SC2086
         list=$(printf '%s\n' dom curl libxml mbstring zip pcntl pdo sqlite pdo_sqlite gd $required | sort -u | paste -sd, -)
         echo "list=$list" >> "$GITHUB_OUTPUT"
@@ -112,9 +135,14 @@ runs:
           npm install --min-release-age=0
         fi
 
+    # With a server, the connection also goes to GITHUB_ENV: a real environment variable wins over the <env> of
+    # phpunit.xml (e.g. DB_CONNECTION=sqlite with DB_DATABASE=:memory:), which wins over .env. SQLite writes only .env,
+    # so phpunit.xml's :memory: keeps working
     - name: Prepare Laravel environment
       if: hashFiles('artisan') != ''
       shell: bash
+      env:
+        DATABASE: ${{ inputs.database }}
       run: |
         set_env() {
           if grep -q "^$1=" .env; then
@@ -126,10 +154,29 @@ runs:
 
         [ -f .env ] || cp .env.example .env 2>/dev/null || touch .env
 
-        mkdir -p database
-        touch database/database.sqlite
-        set_env DB_CONNECTION sqlite
-        set_env DB_DATABASE "$PWD/database/database.sqlite"
+        case "$DATABASE" in
+          postgres) connection=(pgsql 5432 app app PostgreSQL) ;;
+          mysql) connection=(mysql 3306 root root MySQL) ;;
+          mariadb) connection=(mariadb 3306 root root MariaDB) ;;
+          *) connection=() ;;
+        esac
+
+        if [ ${#connection[@]} -eq 0 ]; then
+          mkdir -p database
+          touch database/database.sqlite
+          set_env DB_CONNECTION sqlite
+          set_env DB_DATABASE "$PWD/database/database.sqlite"
+          name=SQLite
+        else
+          name=${connection[4]}
+          # DB_URL would win over the other values
+          for pair in "DB_CONNECTION=${connection[0]}" DB_HOST=127.0.0.1 "DB_PORT=${connection[1]}" DB_DATABASE=app \
+            "DB_USERNAME=${connection[2]}" "DB_PASSWORD=${connection[3]}" DB_URL=; do
+            set_env "${pair%%=*}" "${pair#*=}"
+            echo "$pair" >> "$GITHUB_ENV"
+            export "${pair?}"
+          done
+        fi
 
         if ! grep -q '^APP_KEY=.\+' .env; then
           set_env APP_KEY ''
@@ -137,7 +184,7 @@ runs:
         fi
 
         if ! php artisan migrate --force --no-interaction; then
-          echo "::warning::Migrations failed on SQLite; database tools and commands that read data may not work"
+          echo "::warning::Migrations failed on $name; database tools and commands that read data may not work"
         fi
 
     # Symfony commits .env and keeps the test settings in .env.test (APP_SECRET, Doctrine's _test database suffix), so

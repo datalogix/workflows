@@ -140,7 +140,8 @@ Options (each one skips its question in setup)
   --js-tests / --no-js-tests  Laravel and PHP: run the test script of package.json
   --api-check / --no-api-check  Packages: check the public API on pull requests (js: what the library publishes)
   --release / --no-release    Packages: release new versions from the commits (release pull request, tag, GitHub release, npm)
-  --database <server>         Database server of the tests of a Symfony app (postgres, mysql, mariadb or none)
+  --database <server>         Database of the tests: Laravel sqlite, postgres, mysql or mariadb; Symfony none (.env.test),
+                              postgres, mysql or mariadb
   --yes                       Do not ask for confirmation before applying
   --help                      Show this help
 

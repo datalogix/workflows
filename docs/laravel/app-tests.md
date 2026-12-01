@@ -2,7 +2,7 @@
 
 The `tests` job of [`project`](../reference.md#project) calls `laravel-app-tests`, and its check `pipeline / tests / tests` is required by the [branch ruleset](../verification-layers.md#branch-ruleset).
 
-`project` passes `pint`, `phpstan`, `lint-command`, `test-command`, `min-coverage` and the [audits](#dependency-audits) to [`laravel-app-tests`](#inputs), but not `timeout-minutes`: the tests job stops after 30 minutes.
+`project` passes `pint`, `phpstan`, `lint-command`, `test-command`, `min-coverage`, `database` and the [audits](#dependency-audits) to [`laravel-app-tests`](#inputs), but not `timeout-minutes`: the tests job stops after 30 minutes.
 
 ## Dependency audits
 
@@ -38,6 +38,22 @@ Each check runs even when an earlier one failed (a Pint failure still runs PHPSt
 The job summary shows the coverage of the suite, read from the Clover report `phpunit.xml` writes (with `pcov`), and with `min-coverage` set the suite must cover at least that percent of the code: see [Minimum coverage](../coverage.md) for the `phpunit.xml` to use.
 
 With the suite and lint off, the `tests` job still runs (the audits, the `package.json` scripts), so its required check still reports. To turn the whole layer off, and its required check with it, set `tests: false`.
+
+## Test database
+
+Without `database`, the app is prepared on SQLite: `.env` (copied from `.env.example`) gets `DB_CONNECTION=sqlite` and `DB_DATABASE` pointing at `database/database.sqlite`, which is migrated. Only `.env` is written, so a `phpunit.xml` that sets `DB_CONNECTION=sqlite` and `DB_DATABASE=:memory:` keeps testing in memory.
+
+When the tests must run on the production database, for features SQLite lacks (table permissions or triggers, partial indexes, full-text search), set `database: postgres`, `mysql` or `mariadb` (`sqlite` is the same as leaving it out). The tests job starts that server as a service (PostgreSQL 17, MySQL 8.4 or MariaDB 11.4), points the app at it and runs the migrations and the tests there:
+
+| `database` | `DB_CONNECTION` | `DB_HOST` | `DB_PORT` | `DB_DATABASE` | `DB_USERNAME` / `DB_PASSWORD` |
+| --- | --- | --- | --- | --- | --- |
+| `postgres` | `pgsql` | `127.0.0.1` | `5432` | `app` | `app` / `app` |
+| `mysql` | `mysql` | `127.0.0.1` | `3306` | `app` | `root` / `root` |
+| `mariadb` | `mariadb` (Laravel 11+) | `127.0.0.1` | `3306` | `app` | `root` / `root` |
+
+`DB_URL` is cleared, and the server's PDO extension (`pdo_pgsql` or `pdo_mysql`) is installed. The values go to `.env` and are also real environment variables of the job, which win over the `<env>` of `phpunit.xml`: its `DB_CONNECTION=sqlite`, `DB_DATABASE=:memory:` or a `*_testing` database need no change. Setup asks for it (`--database` answers it), starting from what the workflow file has.
+
+The server is only for the tests job: Claude's sessions (`@claude`, Fix CI) prepare the app on SQLite, so migrations that need the server warn there and the tests that need it fail.
 
 ## Test scripts
 
@@ -100,7 +116,7 @@ For example:
 | `min-coverage`    | `0`                | Minimum coverage of the test suite, with `pcov`; the coverage is shown either way, and `0` never fails. See [Minimum coverage](../coverage.md) |
 | `js`              | `true`             | Run the `typecheck` (or `types:check`, `type-check`), `lint` (or `check`) and `test` scripts of `package.json`, and [ESLint, Prettier and Stylelint](../lint.md#eslint-prettier-and-stylelint) when no script runs them |
 | `typecheck` / `js-tests` | `true` | `false` skips the typecheck script (`typecheck`, `types:check` or `type-check`) or the `test` script of `package.json`, keeping the rest of the JavaScript checks |
-| `database`        | `none`             | A Symfony app's database server for the tests: `postgres`, `mysql` or `mariadb`; see [Test database](../php/app-tests.md#test-database) |
+| `database`        | `none`             | Database of the tests: `postgres`, `mysql` or `mariadb` starts that server; `none` (or `sqlite`) is SQLite, and for a Symfony app the database of `.env.test`. See [Test database](#test-database) and, for Symfony, [its Test database](../php/app-tests.md#test-database) |
 | `timeout-minutes` | `30`               | Job timeout                                                                               |
 
 `project` passes every input but `timeout-minutes`; call `laravel-app-tests` on its own for it.
