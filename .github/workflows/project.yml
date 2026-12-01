@@ -132,7 +132,7 @@ on:
       database:
         type: string
         default: none
-        description: Database server for the tests of a Symfony app with Doctrine (stack php); postgres, mysql or mariadb starts it as a service and points DATABASE_URL at it; none (the default) uses the database of .env.test
+        description: Database of the tests; postgres, mysql or mariadb starts that server as a service, and points a Laravel app's DB_* variables or a Symfony app's DATABASE_URL at it; none (the default) is the stack's default, SQLite for Laravel and the database of .env.test for Symfony, and so is sqlite
       test-command:
         type: string
         default: ""

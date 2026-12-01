@@ -133,6 +133,42 @@ const databaseCheckStep = {
     ),
 };
 
+// The databases of the tests laravel-app-tests can give a Laravel app (its database input): SQLite, or a server it
+// starts as a service. none, the input's default, is SQLite
+const DATABASES = [
+  { value: 'sqlite', label: 'SQLite', hint: 'A file migrated by the tests; phpunit.xml may use :memory:' },
+  { value: 'postgres', label: 'PostgreSQL' },
+  { value: 'mysql', label: 'MySQL' },
+  { value: 'mariadb', label: 'MariaDB', hint: 'Laravel 11+' },
+];
+const databaseOf = (value) => {
+  const database = value?.trim().toLowerCase();
+  return database === 'none' ? 'sqlite' : database;
+};
+
+/** The database of the tests, asked of every Laravel app. */
+const databaseStep = {
+  id: 'database',
+  flag: 'database',
+  validate: (value) =>
+    DATABASES.some((database) => database.value === databaseOf(value))
+      ? undefined
+      : `use ${DATABASES.map((database) => database.value).join(', ')}`,
+  parse: databaseOf,
+  ask: async ({ header, ctx }) =>
+    orExit(
+      await clack.select({
+        message: question(
+          header,
+          'Database for the tests',
+          'The tests migrate it; a server is started as a service, and its connection wins over phpunit.xml',
+        ),
+        initialValue: databaseOf(ctx.state.current?.database) ?? 'sqlite',
+        options: DATABASES,
+      }),
+    ),
+};
+
 /** Adds the database check to AppServiceProvider, as the answer asks. */
 function healthCheckTask(root) {
   return {
@@ -265,7 +301,7 @@ export default projectKind({
   }),
   healthPath: (ctx) => ctx.state.health.route ?? '/up',
   deploySteps: SITES.steps,
-  steps: () => [databaseCheckStep, ...toolSteps('project'), jsStep, typecheckStep, jsTestsStep],
+  steps: () => [databaseCheckStep, databaseStep, ...toolSteps('project'), jsStep, typecheckStep, jsTestsStep],
   tasks: (answers, { root, state }) => [
     ...SITES.tasks(answers, { state }),
     ...(answers.databaseCheck ? [healthCheckTask(root)] : []),

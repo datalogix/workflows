@@ -195,6 +195,7 @@ const setupFlags = {
   language: 'pt-BR',
   lint: 'none',
   'test-command': 'none',
+  database: 'sqlite',
   layers: 'review,security-review,risk-gate,fix-ci',
   solo: true,
   'code-owners': '@ana',
@@ -260,6 +261,28 @@ describe('setup steps', () => {
     expect(await hint({ ...branchAnswers })).toBe('on each push to main');
     expect(await hint({ deploy: 'forge', staging: true })).toBe('after staging stays healthy');
     expect(await hint({ deploy: 'forge', staging: false })).toBe('after the tests');
+  });
+
+  test('asks every Laravel app for the database of its tests, starting from the workflow file, and writes a server', async () => {
+    const step = stepOf('database');
+    expect(step.when).toBe(undefined);
+    expect(step.validate('Postgres')).toBe(undefined);
+    expect(step.validate('none')).toBe(undefined);
+    expect(step.validate('oracle')).toBe('use sqlite, postgres, mysql, mariadb');
+    expect(step.parse(' MySQL ')).toBe('mysql');
+    expect(step.parse('none')).toBe('sqlite');
+    // Without the input, projectAnswers gives none, which is SQLite for Laravel
+    expect((await promptOf('database', { state: { current: { database: 'none' } } })).initialValue).toBe('sqlite');
+    expect((await promptOf('database', { state: { current: { database: 'mariadb' } } })).initialValue).toBe('mariadb');
+
+    const written = await renderProjectWorkflow({ deploy: 'none', database: 'postgres' });
+    expect(parseInputs(written).database).toBe('postgres');
+    expect(projectAnswers(parseInputs(written)).database).toBe('postgres');
+    // SQLite is the default, so it is not written; an unanswered question keeps what the file has
+    expect(parseInputs(await renderProjectWorkflow({ deploy: 'none', database: 'sqlite' }, written)).database).toBe(
+      undefined,
+    );
+    expect(parseInputs(await renderProjectWorkflow({ deploy: 'none' }, written)).database).toBe('postgres');
   });
 
   test('asks for the Nightwatch deploy markers only with Forge', () => {

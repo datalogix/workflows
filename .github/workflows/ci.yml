@@ -264,6 +264,121 @@ jobs:
         shell: bash
         run: php artisan test
 
+  # setup-laravel's database input on a Laravel app: the servers as laravel-app-tests starts them (same images and
+  # credentials). phpunit.xml points the tests at SQLite in memory, which only sqlite keeps
+  setup-laravel-database:
+    runs-on: ubuntu-latest
+
+    timeout-minutes: 30
+
+    strategy:
+      fail-fast: false
+      matrix:
+        database: [sqlite, postgres, mysql, mariadb]
+
+    name: setup-laravel (${{ matrix.database }})
+
+    services:
+      database:
+        image: ${{ matrix.database == 'postgres' && 'postgres:17' || matrix.database == 'mysql' && 'mysql:8.4' || matrix.database == 'mariadb' && 'mariadb:11.4' || '' }}
+        env:
+          POSTGRES_USER: app
+          POSTGRES_PASSWORD: app
+          POSTGRES_DB: app
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: app
+          MARIADB_ROOT_PASSWORD: root
+          MARIADB_DATABASE: app
+        ports:
+          - 5432:5432
+          - 3306:3306
+        options: >-
+          ${{ matrix.database == 'postgres' && '--health-cmd "pg_isready -U app" --health-interval 5s --health-timeout 5s --health-retries 20' || matrix.database == 'mariadb' && '--health-cmd "healthcheck.sh --connect --innodb_initialized" --health-interval 5s --health-timeout 5s --health-retries 20' || '--health-cmd "mysqladmin ping -h 127.0.0.1 -proot" --health-interval 5s --health-timeout 5s --health-retries 20' }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          path: .central
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          coverage: none
+
+      - name: Create Laravel app
+        shell: bash
+        run: |
+          composer create-project laravel/laravel "$RUNNER_TEMP/app" --no-interaction --prefer-dist --no-scripts
+          cp -a "$RUNNER_TEMP/app/." .
+
+          # A project whose tests use SQLite in memory (phpunit.xml), which a server must win over
+          sed -i -E 's#<!-- *(<env name="DB_(CONNECTION|DATABASE)"[^>]*/>) *-->#\1#' phpunit.xml
+          grep -q '<env name="DB_DATABASE" value=":memory:"/>' phpunit.xml
+
+          # The connection the tests use, so the check below sees what phpunit.xml and the environment decided
+          mkdir -p tests/Feature
+          cat > tests/Feature/DatabaseTest.php <<'PHP'
+          <?php
+
+          namespace Tests\Feature;
+
+          use Illuminate\Support\Facades\DB;
+          use Tests\TestCase;
+
+          class DatabaseTest extends TestCase
+          {
+              public function test_the_connection(): void
+              {
+                  file_put_contents(getenv('RUNNER_TEMP').'/connection', DB::connection()->getDriverName().' '.DB::connection()->getDatabaseName());
+                  $this->assertTrue(true);
+              }
+          }
+          PHP
+
+      - name: Run setup-laravel
+        uses: ./.central/.github/actions/setup-laravel
+        with:
+          database: ${{ matrix.database }}
+
+      - name: Check environment
+        shell: bash
+        env:
+          DATABASE: ${{ matrix.database }}
+        run: |
+          set -x
+          # The test database answers, with the migrations of the app
+          php artisan db:show
+          test "$(php artisan migrate:status --no-ansi | grep -c Ran)" -gt 0
+          case "$DATABASE" in
+            sqlite)
+              grep -qx 'DB_CONNECTION=sqlite' .env
+              test -z "${DB_CONNECTION:-}"
+              ;;
+            postgres)
+              grep -qx 'DB_CONNECTION=pgsql' .env
+              test "$DB_CONNECTION" = pgsql
+              ;;
+            *)
+              grep -qx "DB_CONNECTION=$DATABASE" .env
+              test "$DB_CONNECTION" = "$DATABASE"
+              ;;
+          esac
+
+      - name: Run tests
+        shell: bash
+        env:
+          DATABASE: ${{ matrix.database }}
+        run: |
+          php artisan test
+          cat "$RUNNER_TEMP/connection"
+          case "$DATABASE" in
+            sqlite) expected='sqlite :memory:' ;;
+            postgres) expected='pgsql app' ;;
+            *) expected="$DATABASE app" ;;
+          esac
+          test "$(cat "$RUNNER_TEMP/connection")" = "$expected"
+
   # setup-laravel on a Symfony app (stack php): no Laravel environment or Boost, the test database migrated. sqlite is
   # set in .env.test; the servers as laravel-app-tests starts them for its database input (same images and URLs)
   setup-symfony:
@@ -363,7 +478,7 @@ jobs:
   all-checks:
     if: always()
 
-    needs: [lint, minimum-node, setup-laravel, setup-symfony]
+    needs: [lint, minimum-node, setup-laravel, setup-laravel-database, setup-symfony]
 
     runs-on: ubuntu-latest
 

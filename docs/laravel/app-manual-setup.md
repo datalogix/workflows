@@ -18,9 +18,10 @@ jobs:
       language: en         # pt-BR by default; remove the line to keep it
       phpstan: false       # Pint, PHPStan and Rector run when installed; false turns each off
       test-command: php artisan test   # when composer test also runs Pint or PHPStan; none turns the suite off
+      database: postgres   # tests on a server (mysql, mariadb); remove the line to keep SQLite
 ```
 
-See [Lint and test suite](app-tests.md#lint-and-test-suite) for `lint-command` and what setup suggests.
+See [Lint and test suite](app-tests.md#lint-and-test-suite) for `lint-command` and what setup suggests, and [Test database](app-tests.md#test-database) for the credentials of the server.
 
 ## Labels
 
