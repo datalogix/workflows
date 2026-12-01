@@ -10,6 +10,7 @@ import {
   jobText,
   lf,
   parseInputs,
+  listOf,
   scalar,
   stackOf,
   templateBase,
@@ -82,9 +83,14 @@ export function packageAnswers(inputs, claudeInputs = {}) {
     js: flagOf(inputs.js),
     typecheck: flagOf(inputs.typecheck),
     jsTests: flagOf(inputs['js-tests']),
+    // As written, lowercase (expressions compare them ignoring case); SQLite only without the input
+    databases: listOf(inputs.database)?.map((database) => String(database).toLowerCase()) ?? ['sqlite'],
     ...toolAnswers(inputs),
   };
 }
+
+/** Whether the databases of the tests are package.yml's default, SQLite only, which is not written. */
+const sqliteOnly = (databases) => databases.length === 1 && databases[0] === 'sqlite';
 
 /**
  * packageAnswers of a whole workflow file: the inputs of its pipeline job and of its claude job, and whether it has the
@@ -189,7 +195,9 @@ export async function renderPackageWorkflow(existing = '', branch = 'main', answ
     ...(answers.typecheck === undefined ? [] : ['typecheck']),
     ...(answers.jsTests === undefined ? [] : ['js-tests']),
   ];
-  const managed = [...(answers.stack ? ['stack'] : []), ...apiCheck, ...js, ...TOOL_INPUTS];
+  // The databases of the tests (Laravel), managed once the question was answered
+  const database = answers.databases === undefined ? [] : ['database'];
+  const managed = [...(answers.stack ? ['stack'] : []), ...apiCheck, ...js, ...database, ...TOOL_INPUTS];
   const kept = Object.entries(current).filter(([key]) => !managed.includes(key));
   const inputs = [
     ...Object.entries(stack),
@@ -197,6 +205,9 @@ export async function renderPackageWorkflow(existing = '', branch = 'main', answ
     ...(answers.js === false ? [['js', 'false']] : []),
     ...(answers.typecheck === false ? [['typecheck', 'false']] : []),
     ...(answers.jsTests === false ? [['js-tests', 'false']] : []),
+    ...(answers.databases && !sqliteOnly(answers.databases)
+      ? [['database', `'[${answers.databases.map((value) => JSON.stringify(value)).join(', ')}]'`]]
+      : []),
     ...kept,
     ...Object.entries(toolInputs(answers, current)),
   ];

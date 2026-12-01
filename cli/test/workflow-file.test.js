@@ -394,6 +394,8 @@ test('reads only what a package workflow file can say', () => {
     js: undefined,
     typecheck: undefined,
     jsTests: undefined,
+    // SQLite only without the database input
+    databases: ['sqlite'],
     pint: undefined,
     phpstan: undefined,
     rector: undefined,

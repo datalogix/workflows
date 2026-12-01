@@ -141,7 +141,8 @@ Options (each one skips its question in setup)
   --api-check / --no-api-check  Packages: check the public API on pull requests (js: what the library publishes)
   --release / --no-release    Packages: release new versions from the commits (release pull request, tag, GitHub release, npm)
   --database <server>         Database of the tests: Laravel sqlite, postgres, mysql or mariadb; Symfony none (.env.test),
-                              postgres, mysql or mariadb
+                              postgres, mysql or mariadb; Laravel packages: sqlite,postgres,mysql,mariadb separated by
+                              commas, one run of the tests each
   --yes                       Do not ask for confirmation before applying
   --help                      Show this help
 

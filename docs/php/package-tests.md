@@ -15,7 +15,7 @@ The matrix job names leave Laravel out (`P8.5 - prefer-stable - ubuntu-latest`).
 
 ## Customizing the matrix
 
-The inputs are those of a Laravel package, except `laravel`, which is ignored. For example, a package that supports PHP 8.3+:
+The inputs are those of a Laravel package, except `laravel` and `database`, which are ignored (the tests run on SQLite). For example, a package that supports PHP 8.3+:
 
 ```yaml
 jobs:
