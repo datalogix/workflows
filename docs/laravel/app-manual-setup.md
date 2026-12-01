@@ -19,6 +19,7 @@ jobs:
       phpstan: false       # Pint, PHPStan and Rector run when installed; false turns each off
       test-command: php artisan test   # when composer test also runs Pint or PHPStan; none turns the suite off
       database: postgres   # tests on a server (mysql, mariadb); remove the line to keep SQLite
+      # database-version: "15"   # the server version, to match production (postgres:15); empty is PostgreSQL 17, MySQL 8.4 or MariaDB 11.4
 ```
 
 See [Lint and test suite](app-tests.md#lint-and-test-suite) for `lint-command` and what setup suggests, and [Test database](app-tests.md#test-database) for the credentials of the server.

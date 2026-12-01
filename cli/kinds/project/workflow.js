@@ -43,6 +43,7 @@ const MANAGED = [
   'js-tests',
   'e2e',
   'database',
+  'database-version',
   ...TOOL_INPUTS,
 ];
 
@@ -157,6 +158,11 @@ export async function renderProjectWorkflow(answers, existing = '', branch = 'ma
   // none and sqlite are the default (SQLite for Laravel), so they are not written
   if (answers.database === undefined) keep('database');
   else if (!['none', 'sqlite'].includes(answers.database)) managed.database = answers.database;
+  // Not asked: a tag of one engine's image, so it stays only while the engine does
+  const engine = (value) => (['none', 'sqlite'].includes(value) ? 'none' : value);
+  if (answers.database === undefined || engine(answers.database) === engine(projectAnswers(current).database)) {
+    keep('database-version');
+  }
   Object.assign(managed, toolInputs(answers, current));
 
   const kept = Object.entries(current).filter(([key]) => !MANAGED.includes(key));

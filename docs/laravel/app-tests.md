@@ -2,7 +2,7 @@
 
 The `tests` job of [`project`](../reference.md#project) calls `laravel-app-tests`, and its check `pipeline / tests / tests` is required by the [branch ruleset](../verification-layers.md#branch-ruleset).
 
-`project` passes `pint`, `phpstan`, `lint-command`, `test-command`, `min-coverage`, `database` and the [audits](#dependency-audits) to [`laravel-app-tests`](#inputs), but not `timeout-minutes`: the tests job stops after 30 minutes.
+`project` passes `pint`, `phpstan`, `lint-command`, `test-command`, `min-coverage`, `database`, `database-version` and the [audits](#dependency-audits) to [`laravel-app-tests`](#inputs), but not `timeout-minutes`: the tests job stops after 30 minutes.
 
 ## Dependency audits
 
@@ -56,6 +56,17 @@ When the tests must run on the production database, for features SQLite lacks (t
 The server is only for the tests job: Claude's sessions (`@claude`, Fix CI) prepare the app on SQLite, so migrations that need the server warn there and the tests that need it fail.
 
 The database is never chosen for you, but when `phpunit.xml` (or `phpunit.xml.dist` without it) sets `DB_CONNECTION` to `pgsql`, `mysql` or `mariadb`, or `DB_URL` with one of those schemes (`pgsql`, `postgres` or `postgresql`, `mysql`, `mariadb`), in an `<env>` or `<server>` that is not commented out, and `database` is left out (or `sqlite`), the _Check phpunit.xml database_ step of `setup-laravel` warns that no server runs and names the input to set, e.g. `database: postgres`. `DB_URL` wins over `DB_CONNECTION`, and `<server>` over `<env>`, as in Laravel. `sqlite`, no `DB_CONNECTION` or `DB_URL`, or a `database` input give no warning, and a file that cannot be read only warns that it was not checked. Only `phpunit.xml` and `phpunit.xml.dist` at the root of the project are read: a `test-command` that passes another file with `-c` gets no warning. Claude's sessions, always on SQLite, turn the warning off (the `database-hint: false` input of `setup-laravel`).
+
+### Server version
+
+The server is PostgreSQL 17, MySQL 8.4 or MariaDB 11.4 (the images `postgres:17`, `mysql:8.4` and `mariadb:11.4`). To test on the version production runs, set `database-version` to the tag of the image, e.g. for PostgreSQL 15:
+
+```yaml
+      database: postgres
+      database-version: "15"   # postgres:15; quoted, so YAML keeps it a string
+```
+
+Only digits and dots are accepted (`15`, `8.0`, `10.11`): any other value fails the run with an error, before the server starts. Setup does not ask for it: it keeps it when it rewrites the workflow file, and drops it when `database` changes, since it is a tag of one engine's image. Without a server (`database` left out or `sqlite`), it does nothing and only warns.
 
 ## Test scripts
 
@@ -119,6 +130,7 @@ For example:
 | `js`              | `true`             | Run the `typecheck` (or `types:check`, `type-check`), `lint` (or `check`) and `test` scripts of `package.json`, and [ESLint, Prettier and Stylelint](../lint.md#eslint-prettier-and-stylelint) when no script runs them |
 | `typecheck` / `js-tests` | `true` | `false` skips the typecheck script (`typecheck`, `types:check` or `type-check`) or the `test` script of `package.json`, keeping the rest of the JavaScript checks |
 | `database`        | `none`             | Database of the tests: `postgres`, `mysql` or `mariadb` starts that server; `none` (or `sqlite`) is SQLite, and for a Symfony app the database of `.env.test`. See [Test database](#test-database) and, for Symfony, [its Test database](../php/app-tests.md#test-database) |
+| `database-version` | empty | Server version of `database` (digits and dots, e.g. `16`); empty is PostgreSQL 17, MySQL 8.4 or MariaDB 11.4. See [Server version](#server-version) |
 | `timeout-minutes` | `30`               | Job timeout                                                                               |
 
 `project` passes every input but `timeout-minutes`; call `laravel-app-tests` on its own for it.
