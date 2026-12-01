@@ -5,16 +5,16 @@ set -euo pipefail
 
 # shellcheck source=SCRIPTDIR/../lib/language.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../lib/language.sh"
+# shellcheck source=SCRIPTDIR/../lib/findings.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/findings.sh"
 
 run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/${GITHUB_RUN_ID:-}"
-marker="<!-- claude-security-review -->"
+marker=$SECURITY_REVIEW_MARKER
 title=$(t "## Security review" "## Revisão de segurança")
 view=$(t "[View run]($run_url)" "[Ver execução]($run_url)")
 
-# The findings kept in the comment until they are resolved, as base64 JSON: Claude's text cannot write a comment (see
-# text below), so only this script writes the line. check.sh gives the open ones to the review
-findings_line() { printf '<!-- claude-security-review-findings: %s -->' "$1"; }
-FINDINGS_LINE='<!-- claude-security-review-findings: (?<data>[A-Za-z0-9+/=]+) -->'
+# The findings kept in the comment until they are resolved (findings_line, lib/findings.sh): Claude's text cannot write a
+# comment (see text below), so only this script writes the line. check.sh gives the open ones to the review
 
 # A single comment per PR, updated on every review: the first of the bot with the marker, read once (with the findings
 # it keeps). Every page is read and the first one kept in bash: a pipe into head could end gh with SIGPIPE, which
@@ -91,8 +91,7 @@ fi
 # never disappears unseen. New findings get the next numbers. Without keep-findings, only this review's findings count
 previous='[]'
 if [ "${KEEP_FINDINGS:-}" = true ] && [ -n "$stored" ]; then
-  previous=$(jq -n --arg data "$stored" \
-    '(try ($data | @base64d | fromjson) catch []) | if type == "array" then map(select(type == "object" and (.id | type) == "number")) else [] end')
+  previous=$(decode_findings "$stored" | jq -c 'map(select((.id | type) == "number"))')
 fi
 
 # Severities spelled otherwise (High, critical) or unknown count as high, so they never pass unseen

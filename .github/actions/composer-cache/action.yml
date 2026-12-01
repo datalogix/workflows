@@ -1,0 +1,26 @@
+name: Composer cache
+description: Caches Composer's download directory, restoring the newest cache of the same key when the files changed
+
+inputs:
+  key:
+    description: The cache key without the hash of the files (e.g. composer-Linux-php-8.4), also its restore key
+    required: true
+  files:
+    description: The files whose hash ends the key
+    default: composer.json
+
+runs:
+  using: composite
+
+  steps:
+    - name: Get Composer cache directory
+      id: dir
+      shell: bash
+      run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+
+    - name: Cache dependencies
+      uses: actions/cache@v6
+      with:
+        path: ${{ steps.dir.outputs.dir }}
+        key: ${{ inputs.key }}-${{ hashFiles(inputs.files) }}
+        restore-keys: ${{ inputs.key }}-

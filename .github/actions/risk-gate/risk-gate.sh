@@ -8,6 +8,8 @@ source "$(dirname "${BASH_SOURCE[0]}")/../lib/inputs.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/../lib/github.sh"
 # shellcheck source=SCRIPTDIR/../lib/language.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../lib/language.sh"
+# shellcheck source=SCRIPTDIR/../lib/findings.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/findings.sh"
 
 # The project's own high-risk paths add to the defaults, so none of them is dropped by accident
 HIGH_PATHS+=$'\n'"${EXTRA_HIGH_PATHS:-}"
@@ -186,13 +188,9 @@ fi
 # The comment, like the review's state line, can be written by anyone who can push a workflow
 security=0
 if [ "$security_levels" != '[]' ]; then
-  stored=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR/comments?per_page=100" \
-    --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | contains("<!-- claude-security-review -->"))) | .body
-      | [capture("<!-- claude-security-review-findings: (?<data>[A-Za-z0-9+/=]+) -->").data][0] // ""')
-  stored=${stored%%$'\n'*}
-  security=$(jq -n --arg data "$stored" --argjson levels "$security_levels" '
-    (try ($data | @base64d | fromjson) catch []) | if type == "array" then . else [] end
-    | [.[] | select(type == "object" and .status == "open" and (.severity as $s | $levels | index($s)))] | length')
+  stored=$(stored_findings "$PR")
+  security=$(decode_findings "$stored" | jq --argjson levels "$security_levels" \
+    '[.[] | select(.status == "open" and (.severity as $s | $levels | index($s)))] | length')
   if [ "$security" -gt 0 ]; then
     reasons+=("$security open security finding(s) at \`$SECURITY_APPROVAL_ON\` or above: an approval by someone other than the author is required")
     [ "$required" -ge 1 ] || required=1

@@ -4,6 +4,7 @@ updates:
   - package-ecosystem: github-actions
     directories:
       - /
+      - /.github/actions/composer-cache
       - /.github/actions/setup-laravel
       - /.github/actions/setup-js
     schedule:
