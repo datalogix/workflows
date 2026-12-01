@@ -49,6 +49,10 @@ on:
             {"stability": "prefer-lowest", "php": "8.4"},
             {"stability": "prefer-lowest", "php": "8.5"}
           ]
+      database:
+        type: string
+        default: '["sqlite"]'
+        description: 'laravel: databases of the matrix, a JSON list of sqlite, postgres, mysql and mariadb (e.g. ["sqlite", "mysql", "postgres"]), each server as a service of its own jobs, with its connection in the DB_* variables; ignored with stack php and js, which run on SQLite'
       extensions:
         type: string
         default: dom, curl, libxml, mbstring, zip, pcntl, pdo, sqlite, pdo_sqlite, gd
@@ -175,6 +179,7 @@ jobs:
       laravel: ${{ inputs.stack == 'php' && '[""]' || inputs.laravel }}
       stability: ${{ inputs.stability }}
       exclude: ${{ inputs.exclude }}
+      database: ${{ inputs.stack == 'php' && '["sqlite"]' || inputs.database }}
       extensions: ${{ inputs.extensions }}
       test-command: ${{ inputs.test-command }}
       coverage: ${{ inputs.coverage }}

@@ -24,6 +24,10 @@ on:
             {"stability": "prefer-lowest", "php": "8.4"},
             {"stability": "prefer-lowest", "php": "8.5"}
           ]
+      database:
+        type: string
+        default: '["sqlite"]'
+        description: 'Databases of the matrix, a JSON list of sqlite, postgres, mysql and mariadb (e.g. ["sqlite", "mysql", "postgres"]); each server runs as a service of its own jobs (postgres 17, mysql 8.4, mariadb 11.4), and its connection reaches the tests as DB_CONNECTION, DB_HOST, DB_PORT, DB_DATABASE, DB_USERNAME and DB_PASSWORD; sqlite sets none of them, so the package keeps its own connection'
       extensions:
         type: string
         default: dom, curl, libxml, mbstring, zip, pcntl, pdo, sqlite, pdo_sqlite, gd
@@ -34,7 +38,7 @@ on:
       coverage:
         type: boolean
         default: true
-        description: Upload coverage to Codecov from the newest combination of the matrix (highest PHP and Laravel, prefer-stable, first OS)
+        description: Upload coverage to Codecov from the newest combination of the matrix (highest PHP and Laravel, prefer-stable, first OS and first database)
       min-coverage:
         type: number
         default: 100
@@ -103,8 +107,52 @@ on:
         required: false
 
 jobs:
+  # The database servers run as services, which only Linux runners have: the combinations of a server with a Windows or
+  # macOS runner leave the matrix, added to the exclude input. Only when the database list is not the default
+  databases:
+    if: inputs.test-command != 'none' && inputs.database != '["sqlite"]'
+
+    runs-on: ubuntu-latest
+
+    permissions: {}
+
+    timeout-minutes: 5
+
+    outputs:
+      exclude: ${{ steps.exclude.outputs.exclude }}
+
+    steps:
+      - name: Keep the database servers on Linux runners
+        id: exclude
+        shell: bash
+        env:
+          OS: ${{ inputs.os }}
+          DATABASE: ${{ inputs.database }}
+          EXCLUDE: ${{ inputs.exclude }}
+        run: |
+          if ! servers=$(jq -c --argjson os "$OS" '
+              [$os[] | select(test("^(windows|macos)"; "i"))] as $runners
+              | [.[] | select(ascii_downcase != "sqlite")] as $servers
+              | {runners: $runners, servers: $servers, linux: (($os | length) > ($runners | length)), sqlite: (length > ($servers | length))}
+            ' <<< "$DATABASE"); then
+            echo "::error::os and database must be JSON lists, e.g. [\"ubuntu-latest\"] and [\"sqlite\", \"mysql\"]"
+            exit 1
+          fi
+          if [ "$(jq '.linux or .sqlite or (.servers | length == 0)' <<< "$servers")" != true ]; then
+            echo "::error::The database servers need a Linux runner: add one to os, or sqlite to database"
+            exit 1
+          fi
+          exclude=$(jq -c --argjson exclude "$EXCLUDE" '
+            $exclude + [.runners[] as $runner | .servers[] | {os: $runner, database: .}]' <<< "$servers")
+          if [ "$(jq '.runners | length' <<< "$servers")" -gt 0 ] && [ "$(jq '.servers | length' <<< "$servers")" -gt 0 ]; then
+            echo "::notice::$(jq -r '"\(.servers | join(", ")) run only on Linux runners: not on \(.runners | join(", "))"' <<< "$servers")"
+          fi
+          echo "exclude=$exclude" >> "$GITHUB_OUTPUT"
+
   tests:
-    if: inputs.test-command != 'none'
+    # After databases, also when it was skipped (the default database list); not when it failed
+    needs: [databases]
+    if: ${{ !cancelled() && needs.databases.result != 'failure' && inputs.test-command != 'none' }}
 
     runs-on: ${{ matrix.os }}
 
@@ -116,7 +164,7 @@ jobs:
     # A new push to a PR cancels the previous run; runs on main always finish
     concurrency:
       # Outside pull requests each run has its own group: one per ref would let a newer pending run replace an older one
-      group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}-${{ matrix.os }}-${{ matrix.php }}-${{ matrix.laravel }}-${{ matrix.stability }}
+      group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}-${{ matrix.os }}-${{ matrix.php }}-${{ matrix.laravel }}-${{ matrix.stability }}-${{ matrix.database }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
     strategy:
@@ -126,11 +174,62 @@ jobs:
         php: ${{ fromJSON(inputs.php) }}
         laravel: ${{ fromJSON(inputs.laravel) }}
         stability: ${{ fromJSON(inputs.stability) }}
-        exclude: ${{ fromJSON(inputs.exclude) }}
+        database: ${{ fromJSON(inputs.database) }}
+        exclude: ${{ fromJSON(needs.databases.outputs.exclude || inputs.exclude) }}
 
-    name: P${{ matrix.php }}${{ matrix.laravel && format(' - L{0}', matrix.laravel) || '' }} - ${{ matrix.stability }} - ${{ matrix.os }}
+    # SQLite, the default, leaves the name as it was without the database axis
+    name: P${{ matrix.php }}${{ matrix.laravel && format(' - L{0}', matrix.laravel) || '' }} - ${{ matrix.stability }} - ${{ matrix.os }}${{ matrix.database != 'sqlite' && format(' - {0}', matrix.database) || '' }}
+
+    # The database server of the job's database; sqlite (and an unknown value, which the first step fails) starts none.
+    # The images and credentials are those of laravel-app-tests: app/app on PostgreSQL, root/root on MySQL and MariaDB,
+    # database app. A Linux runner is needed for a service
+    services:
+      database:
+        image: ${{ matrix.database == 'postgres' && 'postgres:17' || matrix.database == 'mysql' && 'mysql:8.4' || matrix.database == 'mariadb' && 'mariadb:11.4' || '' }}
+        env:
+          POSTGRES_USER: app
+          POSTGRES_PASSWORD: app
+          POSTGRES_DB: app
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: app
+          MARIADB_ROOT_PASSWORD: root
+          MARIADB_DATABASE: app
+        ports:
+          - 5432:5432
+          - 3306:3306
+        options: >-
+          ${{ matrix.database == 'postgres' && '--health-cmd "pg_isready -U app" --health-interval 5s --health-timeout 5s --health-retries 20' || matrix.database == 'mariadb' && '--health-cmd "healthcheck.sh --connect --innodb_initialized" --health-interval 5s --health-timeout 5s --health-retries 20' || '--health-cmd "mysqladmin ping -h 127.0.0.1 -proot" --health-interval 5s --health-timeout 5s --health-retries 20' }}
 
     steps:
+      # A real environment variable wins over the <env> of phpunit.xml (unless it has force="true") and over .env, so
+      # Testbench's database config reads it; a package that sets database.default itself must read DB_CONNECTION
+      - name: Point the tests at the database
+        id: database
+        shell: bash
+        env:
+          DATABASE: ${{ matrix.database }}
+        run: |
+          # Expressions compare strings ignoring case, so the service of MySQL is mysql's
+          case "${DATABASE,,}" in
+            sqlite) exit 0 ;;
+            postgres) connection=(pgsql 5432 app app pdo_pgsql) ;;
+            mysql) connection=(mysql 3306 root root pdo_mysql) ;;
+            mariadb) connection=(mariadb 3306 root root pdo_mysql) ;;
+            *)
+              echo "::error::database '$DATABASE' is not supported; list sqlite, postgres, mysql or mariadb, e.g. [\"sqlite\", \"mysql\"]"
+              exit 1
+              ;;
+          esac
+          {
+            echo "DB_CONNECTION=${connection[0]}"
+            echo "DB_HOST=127.0.0.1"
+            echo "DB_PORT=${connection[1]}"
+            echo "DB_DATABASE=app"
+            echo "DB_USERNAME=${connection[2]}"
+            echo "DB_PASSWORD=${connection[3]}"
+          } >> "$GITHUB_ENV"
+          echo "extension=, ${connection[4]}" >> "$GITHUB_OUTPUT"
+
       - name: Checkout code
         uses: actions/checkout@v7
 
@@ -145,28 +244,32 @@ jobs:
           PHP: ${{ inputs.php }}
           LARAVEL: ${{ inputs.laravel }}
           STABILITY: ${{ inputs.stability }}
+          DATABASE: ${{ inputs.database }}
           EXCLUDE: ${{ inputs.exclude }}
           MATRIX_OS: ${{ matrix.os }}
           MATRIX_PHP: ${{ matrix.php }}
           MATRIX_LARAVEL: ${{ matrix.laravel }}
           MATRIX_STABILITY: ${{ matrix.stability }}
+          MATRIX_DATABASE: ${{ matrix.database }}
         run: |
           newest='map(tostring) | max_by(gsub("[^0-9.]"; "") | split(".") | map(select(. != "") | tonumber))'
           os=$(jq -r 'first' <<< "$OS")
           php=$(jq -r "$newest" <<< "$PHP")
           laravel=$(jq -r "$newest" <<< "$LARAVEL")
           stability=$(jq -r 'if index("prefer-stable") then "prefer-stable" else last end' <<< "$STABILITY")
+          database=$(jq -r 'first' <<< "$DATABASE")
 
-          # Without the Laravel axis (laravel: '[""]') the messages leave Laravel out
+          # Without the Laravel axis (laravel: '[""]') the messages leave Laravel out, and SQLite, the default database
           named="PHP $php${laravel:+, Laravel $laravel}, $stability, $os"
+          [ "$database" = sqlite ] || named="$named, $database"
 
           # An exclude entry matching the newest combination would leave no job collecting coverage
-          combination=$(jq -n --arg os "$os" --arg php "$php" --arg laravel "$laravel" --arg stability "$stability" '$ARGS.named')
+          combination=$(jq -n --arg os "$os" --arg php "$php" --arg laravel "$laravel" --arg stability "$stability" --arg database "$database" '$ARGS.named')
           if jq -e --argjson c "$combination" 'any(.[]; to_entries | all((.value | tostring) == $c[.key]))' <<< "$EXCLUDE" >/dev/null; then
             echo "::warning::exclude removes $named, the combination that collects coverage: coverage is neither reported nor checked"
           fi
 
-          if [ "$MATRIX_OS" = "$os" ] && [ "$MATRIX_PHP" = "$php" ] && [ "$MATRIX_LARAVEL" = "$laravel" ] && [ "$MATRIX_STABILITY" = "$stability" ]; then
+          if [ "$MATRIX_OS" = "$os" ] && [ "$MATRIX_PHP" = "$php" ] && [ "$MATRIX_LARAVEL" = "$laravel" ] && [ "$MATRIX_STABILITY" = "$stability" ] && [ "$MATRIX_DATABASE" = "$database" ]; then
             echo "enabled=true" >> "$GITHUB_OUTPUT"
           else
             echo "Coverage is collected on $named"
@@ -176,7 +279,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php }}
-          extensions: ${{ inputs.extensions }}
+          extensions: ${{ inputs.extensions }}${{ steps.database.outputs.extension }}
           coverage: ${{ steps.coverage.outputs.enabled && inputs.coverage-driver || 'none' }}
 
       - name: Get Composer cache directory
