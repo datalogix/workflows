@@ -129,6 +129,7 @@ jobs:
           previous: ${{ runner.temp }}/security-previous.json
 
       - name: Review security with Claude Code
+        id: claude
         if: steps.check.outputs.review == 'true'
         uses: anthropics/claude-code-action@v1
         with:
@@ -153,6 +154,12 @@ jobs:
             --allowed-tools "Read(./**),Read(/${{ runner.temp }}/security-previous.json),Grep(./**),Glob(./**),Edit(/${{ runner.temp }}/security-findings.json),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(ls:*)"
             --disallowed-tools "Bash(git * --output*),Bash(git push:*),Bash(git commit:*),Bash(gh pr comment:*),Bash(gh pr review:*),Bash(gh api:*)"
             --append-system-prompt "This is a single, non-interactive session: do everything synchronously and only end your turn once the findings file has been written. Load the core:conventions and ${{ inputs.stack }}:conventions skills before starting. Team language: ${{ inputs.language }}. ${{ inputs.extra-instructions }}"
+
+      - name: Show Claude's error
+        if: failure() && steps.claude.outcome == 'failure'
+        uses: datalogix/workflows/.github/actions/claude-error@v2
+        with:
+          execution-file: ${{ steps.claude.outputs.execution_file }}
 
       # Also after a failed review (max-turns, an error of the action), so the PR comment does not keep the result of an
       # earlier commit; not when cancelled, since a newer run replaces this one, nor when fail-on is invalid

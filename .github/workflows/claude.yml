@@ -187,6 +187,7 @@ jobs:
           plugins: ${{ inputs.plugins }}
 
       - name: Run Claude Code
+        id: claude
         if: steps.access.outputs.skip != 'true' && steps.fork.outputs.skip != 'true'
         uses: anthropics/claude-code-action@v1
         env:
@@ -218,6 +219,12 @@ jobs:
             --allowed-tools "${{ inputs.allowed-tools }}"
             --disallowed-tools "${{ inputs.disallowed-tools }}"
             --append-system-prompt "This is a single, non-interactive session: do not delegate work to background sub-agents and then wait for them, because the session cannot be resumed. Explore the code yourself, synchronously, and only end your turn when the task is complete. Before starting, load the core:conventions, core:ci and ${{ inputs.stack }}:conventions skills and follow all of their rules. When a comment on a pull request asks you to fix its failing CI or tests, run the ci:fix-ci command with the id of the latest failed workflow run of the head commit of the pull request (gh run list --commit <sha> --status failure --limit 1) and the pull request number, and follow it. Team language: ${{ inputs.language }}. ${{ inputs.extra-instructions }}"
+
+      - name: Show Claude's error
+        if: failure() && steps.claude.outcome == 'failure'
+        uses: datalogix/workflows/.github/actions/claude-error@v2
+        with:
+          execution-file: ${{ steps.claude.outputs.execution_file }}
 
   plan:
     if: github.event_name == 'issues' && github.event.action == 'labeled' && github.event.label.name == inputs.plan-label
@@ -261,6 +268,7 @@ jobs:
           plugins: ${{ inputs.plugins }}
 
       - name: Plan with Claude Code
+        id: plan
         if: steps.access.outputs.skip != 'true'
         uses: anthropics/claude-code-action@v1
         with:
@@ -278,6 +286,12 @@ jobs:
             ${{ inputs.plan-model != '' && format('--model {0}', inputs.plan-model) || '' }}
             --allowed-tools "Read,Grep,Glob,Bash(gh issue view:*),Bash(gh issue comment:*),Bash(git log:*),Bash(ls:*)"
             --append-system-prompt "This is a single, non-interactive session: do everything synchronously and only finish once the plan has been posted on the issue. Load the core:conventions and ${{ inputs.stack }}:conventions skills before starting. Team language: ${{ inputs.language }}. ${{ inputs.extra-instructions }}"
+
+      - name: Show Claude's error
+        if: failure() && steps.plan.outcome == 'failure'
+        uses: datalogix/workflows/.github/actions/claude-error@v2
+        with:
+          execution-file: ${{ steps.plan.outputs.execution_file }}
 
       # Also removes the implementation label, added before or during the plan: the implementation did not start, and
       # adding the label again after reading the plan starts it. An implementation started before the plan label was

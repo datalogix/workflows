@@ -96,6 +96,7 @@ jobs:
           plugins: ${{ inputs.plugins }}
 
       - name: Analyze with Claude Code
+        id: claude
         if: steps.sync.outputs.analyze == 'true'
         uses: anthropics/claude-code-action@v1
         with:
@@ -117,3 +118,9 @@ jobs:
             --allowed-tools "Read(./**),Grep(./**),Glob(./**),Bash(gh issue view:*),Bash(gh issue comment:*),Bash(git log:*),Bash(git show:*),Bash(git diff:*),Bash(git blame:*),Bash(ls:*)"
             --disallowed-tools "Write,Edit,MultiEdit,Bash(git * --output*),Bash(git push:*),Bash(git commit:*),Bash(gh issue edit:*),Bash(gh issue close:*),Bash(gh api:*)"
             --append-system-prompt "This is a single, non-interactive session: do everything synchronously and only finish once the analysis has been posted on the issue. Load the core:conventions and ${{ inputs.stack }}:conventions skills before starting. Team language: ${{ inputs.language }}. ${{ inputs.extra-instructions }}"
+
+      - name: Show Claude's error
+        if: failure() && steps.claude.outcome == 'failure'
+        uses: datalogix/workflows/.github/actions/claude-error@v2
+        with:
+          execution-file: ${{ steps.claude.outputs.execution_file }}
