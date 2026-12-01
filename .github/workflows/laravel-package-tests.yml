@@ -94,6 +94,10 @@ on:
         type: boolean
         default: true
         description: Run the test script of package.json when it is defined (the PHP tests are test-command)
+      variants:
+        type: string
+        default: "[]"
+        description: 'JSON list of extra test runs on the newest combination of the matrix, each with a name and the packages to require (require-dev) and/or remove first, space separated, e.g. [{"name": "octane", "require": "laravel/octane"}]; empty runs none'
     secrets:
       CODECOV_TOKEN:
         required: false
@@ -623,11 +627,138 @@ jobs:
           RUN: ${{ steps.setup.outputs.run }}
         run: $RUN test
 
+  # The test suite again with packages required or removed first: optional integrations, which the matrix never installs,
+  # or the package without one it only suggests. Once per variant, on the newest combination of the matrix, without coverage
+  variants:
+    # An empty list would make an empty matrix, which fails the run
+    if: inputs.test-command != 'none' && fromJSON(inputs.variants)[0]
+
+    runs-on: ${{ fromJSON(inputs.os)[0] }}
+
+    permissions:
+      contents: read
+
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}-variant-${{ matrix.variant.name }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: ${{ fromJSON(inputs.variants) }}
+
+    name: "variant: ${{ matrix.variant.name }}"
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Check the variant
+        id: variant
+        shell: bash
+        env:
+          NAME: ${{ matrix.variant.name }}
+          REQUIRE: ${{ matrix.variant.require }}
+          REMOVE: ${{ matrix.variant.remove }}
+          PHP: ${{ inputs.php }}
+          LARAVEL: ${{ inputs.laravel }}
+        run: |
+          if [ -z "$NAME" ] || { [ -z "$REQUIRE" ] && [ -z "$REMOVE" ]; }; then
+            echo "::error::Each variant needs a name and packages to require or remove, e.g. {\"name\": \"octane\", \"require\": \"laravel/octane\"}"
+            exit 1
+          fi
+
+          # The newest combination, as the tests job collects coverage on (an empty Laravel axis gives no version)
+          newest='map(tostring) | max_by(gsub("[^0-9.]"; "") | split(".") | map(select(. != "") | tonumber))'
+          echo "php=$(jq -r "$newest" <<< "$PHP")" >> "$GITHUB_OUTPUT"
+          echo "laravel=$(jq -r "$newest" <<< "$LARAVEL")" >> "$GITHUB_OUTPUT"
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ steps.variant.outputs.php }}
+          extensions: ${{ inputs.extensions }}
+          coverage: none
+
+      - name: Get Composer cache directory
+        id: composer-cache
+        shell: bash
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache dependencies
+        uses: actions/cache@v6
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: composer-variant-${{ runner.os }}-php-${{ steps.variant.outputs.php }}-laravel-${{ steps.variant.outputs.laravel }}-${{ matrix.variant.name }}-${{ hashFiles('composer.json') }}
+          restore-keys: composer-variant-${{ runner.os }}-php-${{ steps.variant.outputs.php }}-laravel-${{ steps.variant.outputs.laravel }}-${{ matrix.variant.name }}-
+
+      - name: Install dependencies
+        shell: bash
+        env:
+          LARAVEL: ${{ steps.variant.outputs.laravel }}
+          REQUIRE: ${{ matrix.variant.require }}
+          REMOVE: ${{ matrix.variant.remove }}
+        run: |
+          if [ -n "$LARAVEL" ]; then
+            composer require "laravel/framework:$LARAVEL" --no-interaction --no-update
+          fi
+
+          # composer remove without --dev leaves a package of require-dev in place, so each one is removed from its own section
+          for package in $REMOVE; do
+            if jq -e --arg name "$package" '(.require // {}) | has($name)' composer.json >/dev/null; then
+              composer remove "$package" --no-interaction --no-update
+            elif jq -e --arg name "$package" '(.["require-dev"] // {}) | has($name)' composer.json >/dev/null; then
+              composer remove "$package" --dev --no-interaction --no-update
+            else
+              echo "::error::$package is not required by composer.json, so the variant cannot remove it"
+              exit 1
+            fi
+          done
+
+          if [ -n "$REQUIRE" ]; then
+            # Word splitting is wanted: one argument per package
+            # shellcheck disable=SC2086
+            composer require $REQUIRE --dev --no-interaction --no-update
+          fi
+
+          composer update --prefer-stable --prefer-dist --no-interaction
+
+      # As in the tests job, always without coverage
+      - name: Execute tests
+        shell: bash
+        env:
+          TEST_COMMAND: ${{ inputs.test-command }}
+          COMPOSER_PROCESS_TIMEOUT: 0
+        run: |
+          if [ -z "$TEST_COMMAND" ]; then
+            script=$(jq -r '.scripts.test // empty | if type == "string" then . else "multiple commands" end' composer.json)
+            if [ -n "$script" ]; then
+              TEST_COMMAND="composer test"
+            elif [ -x vendor/bin/pest ]; then
+              TEST_COMMAND=vendor/bin/pest
+            elif [ -x vendor/bin/phpunit ]; then
+              TEST_COMMAND=vendor/bin/phpunit
+            else
+              echo "::error::Neither Pest nor PHPUnit is installed; set the test-command input"
+              exit 1
+            fi
+          fi
+
+          if [[ "$TEST_COMMAND" =~ ^vendor/bin/(phpunit|pest)([[:space:]]|$) ]]; then
+            TEST_COMMAND="$TEST_COMMAND --no-coverage"
+          elif [ "$TEST_COMMAND" = "composer test" ] && [[ "$script" =~ ^(@php[[:space:]]+)?(vendor/bin/)?(phpunit|pest)([[:space:]]|$) ]]; then
+            TEST_COMMAND="composer test -- --no-coverage"
+          fi
+
+          eval "$TEST_COMMAND"
+
   # Single status check for branch protection and merge queues, so it does not depend on the matrix job names
   all-checks:
     if: always()
 
-    needs: [tests, lint, js]
+    needs: [tests, lint, js, variants]
 
     runs-on: ubuntu-latest
 
@@ -641,6 +772,6 @@ jobs:
         run: |
           echo "Results: $RESULTS"
           for result in $RESULTS; do
-            # tests is skipped with test-command none, lint when it has nothing to run, js with js false
+            # tests is skipped with test-command none, lint when it has nothing to run, js with js false, variants without any
             [ "$result" = success ] || [ "$result" = skipped ] || exit 1
           done

@@ -127,6 +127,10 @@ on:
         type: boolean
         default: true
         description: Run the test script of package.json when it is defined (the PHP tests are test-command)
+      variants:
+        type: string
+        default: "[]"
+        description: 'laravel and php: JSON list of extra test runs on the newest combination of the matrix, each with a name and the packages to require (require-dev) and/or remove first, space separated, e.g. [{"name": "octane", "require": "laravel/octane"}]; empty runs none'
       audit:
         type: boolean
         default: true
@@ -189,6 +193,7 @@ jobs:
       js: ${{ inputs.js }}
       typecheck: ${{ inputs.typecheck }}
       js-tests: ${{ inputs.js-tests }}
+      variants: ${{ inputs.variants }}
 
   js-tests:
     # Same name as the Laravel job: the required check is <calling job> / tests / all-checks for every stack

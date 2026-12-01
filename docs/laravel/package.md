@@ -52,6 +52,7 @@ It ends with the commit to make and, without a ruleset, the `protect` command to
        #   pint: false
        #   min-coverage: 90   # 100 by default; 0 turns the coverage check off
        #   api-check: true    # fail on pull requests that break the public API (js: check what is published)
+       #   variants: '[{"name": "octane", "require": "laravel/octane"}]'   # laravel and php: the tests again with optional packages
    ```
 
 3. After the first pull request shows its checks, protect the default branch from the package folder:

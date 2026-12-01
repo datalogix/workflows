@@ -26,7 +26,9 @@ Setup asks for them like for an app, starting from what `composer.json` requires
 
 A separate `js` job runs, once and without PHP, the scripts of `package.json` an [app](app-tests.md#test-scripts) runs: the first of `typecheck`, `types:check` and `type-check`, then `lint` (or `check`), then `test` (npm init's placeholder `test` script is skipped). Then ESLint (without a `lint` or `check` script), Prettier and Stylelint, when `package.json` declares them, they have a config and no script runs them: on the files changed by the pull request or the merge queue group, every tracked file on other events, with the version the package installed (see [ESLint, Prettier and Stylelint](../lint.md#eslint-prettier-and-stylelint)). Node and the dependencies are installed with [`setup-js`](../../.github/actions/setup-js/action.yml) (the version of `.nvmrc` or `.node-version`, otherwise the current LTS) only when there is something to run; without `package.json`, any of these scripts or any of these tools, the job passes without installing anything. The typecheck and lint must only check: the job fails when they change a tracked file (see [Lint](../lint.md#rules-for-every-project)). `js: false` turns the job off; setup asks when `package.json` has one of the scripts.
 
-A new push to a pull request cancels the previous run; runs on `main` always finish. The `all-checks` job passes only when every other job (the matrix, `lint` and `js`) passed or was skipped, so the required check does not depend on the matrix job names.
+With `variants`, a `variant: <name>` job runs the tests once more per variant, on the newest combination, with packages required or removed first: see [Variants](#variants).
+
+A new push to a pull request cancels the previous run; runs on `main` always finish. The `all-checks` job passes only when every other job (the matrix, `lint`, `js` and the variants) passed or was skipped, so the required check does not depend on the matrix job names.
 
 ## Public API
 
@@ -35,6 +37,21 @@ With `api-check: true` (setup asks; `--api-check`), the lint job also runs, on p
 A break that is meant to be (a major version) passes when the pull request declares it, as [releases](../releases.md) read it: `!` before the colon of the title or of a commit (`feat!: …`, `feat(auth)!: …`) or a `BREAKING CHANGE:` footer in a commit. The breaks then show as warnings, and the release is a major. A break the pull request does not declare fails, with a message asking to declare it or to keep the API compatible; after fixing only the title, push again or re-run the job, since editing the title does not run the tests. A failure of the tool itself fails the check either way.
 
 Setup suggests the check on for a new Laravel or PHP package, and keeps the answer of an existing one.
+
+## Variants
+
+The matrix installs what `composer.json` requires, so an optional integration (a package the code supports when the app installs it, listed in `suggest`) is never tested, nor is the package without one it only suggests but requires in `require-dev`. `variants` runs the test suite again for each case:
+
+```yaml
+jobs:
+  pipeline:
+    uses: datalogix/workflows/.github/workflows/package.yml@v2
+    secrets: inherit
+    with:
+      variants: '[{"name": "octane", "require": "laravel/octane"}, {"name": "no-livewire", "remove": "livewire/livewire"}]'
+```
+
+Each variant is a job named `variant: <name>`, on the newest combination of the matrix (highest PHP and Laravel, `prefer-stable`, first OS). Before `composer update` it runs `composer remove` for each package of `remove` (from `require` or `require-dev`, wherever `composer.json` has it; one it does not have fails the job) and `composer require --dev` with the packages of `require`, which can carry a version constraint (`laravel/octane:^2.0`). `require` and `remove` are space-separated lists, and a variant needs at least one of them. The tests run with the same command as the matrix (`test-command`), always without coverage. The variants are part of `all-checks`, so a failing one blocks the pull request like the matrix; an empty list (the default) runs none.
 
 ## Customizing the matrix
 
@@ -76,5 +93,6 @@ A package that still supports Laravel 11 adds it back with `laravel: '["^11.0", 
 | `api-check` / `api-check-version` | `false` / empty | Check the public API on pull requests (see [Public API](#public-api)); the Composer version constraint of `roave/backward-compatibility-check`, the latest when empty |
 | `js`              | `true`                                                                 | Run the `typecheck` (or `types:check`, `type-check`), `lint` (or `check`) and `test` scripts of `package.json`, and [ESLint, Prettier and Stylelint](../lint.md#eslint-prettier-and-stylelint) when no script runs them, once, in the `js` job; see [What it does](#what-it-does) |
 | `typecheck` / `js-tests` | `true` | `false` skips the typecheck script (`typecheck`, `types:check` or `type-check`) or the `test` script of `package.json` in the `js` job, keeping the rest of the JavaScript checks |
+| `variants`        | `[]`                                                                   | Extra test runs on the newest combination, each with a `name` and the packages to `require` and/or `remove` first (JSON); see [Variants](#variants) |
 
 Secret: `CODECOV_TOKEN` (optional).
