@@ -55,3 +55,8 @@ Keep these in sync:
 ## Note on the plugin
 
 `plugins/core/skills/conventions/SKILL.md` (team language for commits and PR text, read from "Team language: <value>" in the system prompt, Brazilian Portuguese without it; Conventional Commits unless the project's `CLAUDE.md` has a `- Commits: <format>` line; scope, validation limits, review rounds, PR sections) and the stack's skill (`plugins/laravel/skills/conventions/SKILL.md`: feature flags, migrations, the tools of the pre-PR verification) define how Claude behaves *in the target projects*; the `plan`, `fix-ci`, `fix-security` and `incident` commands live once in the `ci` plugin (`plugins/ci/commands`), which only the workflows install, since they push or comment on their own (a local `core` install must not bring them); they load the stack's `commands` skill (`plugins/<stack>/skills/commands/SKILL.md`) for what differs per stack, while `security-review`, whose checklist is the stack's own, stays in each stack's `commands` folder; every Claude workflow installs `core@datalogix` and `ci@datalogix` (the `plan`, `fix-ci`, `fix-security` and `incident` commands, with each stack's details in its `commands` skill) with the stack's plugin; the workflows' `language` input sets the team language per project. It is not the convention for this repository, where code, docs and commit messages are in English.
+
+## Conventions
+
+- Issues and pull requests: English
+- Commits: Conventional Commits
