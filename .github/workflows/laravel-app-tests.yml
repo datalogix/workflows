@@ -81,7 +81,7 @@ on:
       database:
         type: string
         default: none
-        description: Database server for the tests of a Symfony app with Doctrine (stack php); postgres, mysql or mariadb starts it as a service and points DATABASE_URL at it; none (the default) uses the database of .env.test
+        description: Database of the tests; postgres, mysql or mariadb starts that server as a service, and points a Laravel app's DB_* variables or a Symfony app's DATABASE_URL at it; none (the default) is the stack's default, SQLite for Laravel and the database of .env.test for Symfony, and so is sqlite
 
 jobs:
   tests:
@@ -98,8 +98,9 @@ jobs:
       group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-    # The database server of the database input; an empty image starts no service. The credentials are those of the
-    # DATABASE_URL below, root for MySQL and MariaDB so Doctrine can create the _test database of Symfony's test env
+    # The database server of the database input; an empty image (none, sqlite) starts no service. The credentials are
+    # those setup-laravel gives Laravel and of the DATABASE_URL below, root for MySQL and MariaDB so Doctrine can create
+    # the _test database of Symfony's test env
     services:
       database:
         image: ${{ inputs.database == 'postgres' && 'postgres:17' || inputs.database == 'mysql' && 'mysql:8.4' || inputs.database == 'mariadb' && 'mariadb:11.4' || '' }}
@@ -118,10 +119,19 @@ jobs:
           ${{ inputs.database == 'postgres' && '--health-cmd "pg_isready -U app" --health-interval 5s --health-timeout 5s --health-retries 20' || inputs.database == 'mariadb' && '--health-cmd "healthcheck.sh --connect --innodb_initialized" --health-interval 5s --health-timeout 5s --health-retries 20' || '--health-cmd "mysqladmin ping -h 127.0.0.1 -proot" --health-interval 5s --health-timeout 5s --health-retries 20' }}
 
     steps:
-      # Before setup-laravel, which migrates the test database. A real environment variable wins over Symfony's .env
-      # files; none sets nothing, so .env.test decides
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          # Pint and the JS style check compare with the base of the pull request or the merge queue group, and
+          # the audits with the base of the pull request, which needs the history; on other events they check every
+          # file. 0 is falsy in expressions, so it goes last
+          fetch-depth: ${{ !contains(fromJSON('["pull_request", "merge_group"]'), github.event_name) && 1 || 0 }}
+
+      # Symfony apps only (Laravel's are setup-laravel's database input), before setup-laravel, which migrates the test
+      # database. A real environment variable wins over Symfony's .env files; none and sqlite set nothing, so .env.test
+      # decides
       - name: Point DATABASE_URL at the database service
-        if: inputs.database != 'none'
+        if: inputs.database != 'none' && inputs.database != 'sqlite' && hashFiles('artisan') == ''
         shell: bash
         env:
           DATABASE: ${{ inputs.database }}
@@ -131,19 +141,11 @@ jobs:
             mysql) url='mysql://root:root@127.0.0.1:3306/app?serverVersion=8.4.0&charset=utf8mb4' ;;
             mariadb) url='mysql://root:root@127.0.0.1:3306/app?serverVersion=11.4.0-MariaDB&charset=utf8mb4' ;;
             *)
-              echo "::error::database '$DATABASE' is not supported; use postgres, mysql, mariadb or none"
+              echo "::error::database '$DATABASE' is not supported; use postgres, mysql, mariadb, sqlite or none"
               exit 1
               ;;
           esac
           echo "DATABASE_URL=$url" >> "$GITHUB_ENV"
-
-      - name: Checkout code
-        uses: actions/checkout@v7
-        with:
-          # Pint and the JS style check compare with the base of the pull request or the merge queue group, and
-          # the audits with the base of the pull request, which needs the history; on other events they check every
-          # file. 0 is falsy in expressions, so it goes last
-          fetch-depth: ${{ !contains(fromJSON('["pull_request", "merge_group"]'), github.event_name) && 1 || 0 }}
 
       # Each check below runs even when an earlier one failed, so a run reports every failure at once; none runs
       # without the dependencies
@@ -153,6 +155,7 @@ jobs:
         with:
           php-version: ${{ inputs.php-version }}
           node-version: ${{ inputs.node-version }}
+          database: ${{ inputs.database == 'none' && 'sqlite' || inputs.database }}
           # PHPUnit collects coverage only when phpunit.xml or the test command asks for a report
           coverage: ${{ inputs.test-command != 'none' && 'pcov' || 'none' }}
 
