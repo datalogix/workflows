@@ -19,6 +19,7 @@ vi.mock('@clack/prompts', async (importOriginal) => ({
   ...(await importOriginal()),
   progress: () => ({ start() {}, message() {}, advance() {}, stop() {} }),
   confirm: vi.fn(async () => true),
+  multiselect: vi.fn(),
 }));
 
 const { setup } = laravelPackage;
@@ -276,9 +277,9 @@ test('writes stack: php for a PHP package, with the lint and test tools and the 
   expect(parseInputs(workflow)).toMatchObject({ stack: 'php' });
   expect(packageAnswers(parseInputs(workflow)).stack).toBe('php');
 
-  // The same questions as a Laravel package
+  // The same questions as a Laravel package, but the databases: the tests of a PHP package run on SQLite
   const ids = (kind) => kind.setup.steps().map((step) => step.id);
-  expect(ids(phpPackage)).toStrictEqual(ids(laravelPackage));
+  expect(ids(phpPackage)).toStrictEqual(ids(laravelPackage).filter((id) => id !== 'databases'));
   const codecov = phpPackage.setup.steps().find((step) => step.id === 'codecovToken');
   expect(codecov.when({}, { state: { ...PACKAGE_STATE, codecovToken: false } })).toBe(true);
 });
@@ -289,6 +290,71 @@ test('writes no stack input for a Laravel package, and keeps the one of the file
   expect(parseInputs(await renderPackageWorkflow(js, 'main', {})).stack).toBe('js');
   // Written once, in front of the other inputs
   expect(parseInputs(await renderPackageWorkflow(js, 'main', { stack: 'js' })).stack).toBe('js');
+});
+
+test('asks a Laravel package for the databases of its tests, starting from the workflow file, and writes a server', async () => {
+  const step = setup.steps().find((candidate) => candidate.id === 'databases');
+  expect(step.flag).toBe('database');
+  expect(step.validate('sqlite, MySQL,postgres')).toBe(undefined);
+  expect(step.validate('none')).toBe(undefined);
+  expect(step.validate('sqlite,oracle')).toBe('use sqlite, postgres, mysql, mariadb separated by commas');
+  expect(step.validate(' , ')).toBe('use sqlite, postgres, mysql, mariadb separated by commas');
+  expect(step.parse('sqlite, MySQL,mysql, postgres')).toStrictEqual(['sqlite', 'mysql', 'postgres']);
+  expect(step.parse('none')).toStrictEqual(['sqlite']);
+
+  const asked = [];
+  vi.mocked(clack.multiselect).mockImplementation(async (options) => {
+    asked.push(options);
+    return options.initialValues;
+  });
+  const ask = (current) => step.ask({ header: '', answers: {}, ctx: { state: { current } } });
+  expect(await ask(packageAnswers({}))).toStrictEqual(['sqlite']);
+  expect(await ask({ databases: ['sqlite', 'mysql'] })).toStrictEqual(['sqlite', 'mysql']);
+  // A value the workflow rejects is not offered
+  expect(await ask({ databases: ['oracle'] })).toStrictEqual(['sqlite']);
+  expect(asked[0].options.map((option) => option.value)).toStrictEqual(['sqlite', 'postgres', 'mysql', 'mariadb']);
+  // The multiselect answers in the order of its options: the file's order stays, as the first database gets the
+  // coverage report, and a new one goes last
+  vi.mocked(clack.multiselect).mockImplementation(async () => ['sqlite', 'postgres', 'mysql']);
+  expect(await ask({ databases: ['mysql', 'sqlite'] })).toStrictEqual(['mysql', 'sqlite', 'postgres']);
+
+  // Not asked when the tests are off, nor for a value setup cannot read, unless --database replaces it
+  const applies = (current, flags = {}) => step.when({}, { state: { current }, flags });
+  expect(applies(packageAnswers({}))).toBe(true);
+  expect(applies({ ...packageAnswers({}), tests: false })).toBe(false);
+  expect(step.when({ testRun: 'none' }, { state: { current: packageAnswers({}) } })).toBe(false);
+  const unreadable = packageAnswers({ database: '${{ vars.TEST_DATABASES }}' });
+  expect(unreadable.databases).toBe(null);
+  expect(applies(unreadable)).toBe(false);
+  expect(applies(unreadable, { database: 'mysql' })).toBe(true);
+
+  const written = await renderPackageWorkflow('', 'main', { databases: ['sqlite', 'mysql', 'postgres'] });
+  expect(parseInputs(written).database).toBe(`'["sqlite", "mysql", "postgres"]'`);
+  expect(packageAnswers(parseInputs(written)).databases).toStrictEqual(['sqlite', 'mysql', 'postgres']);
+  // SQLite only is the default, so it is not written; an unanswered question keeps what the file has
+  expect(parseInputs(await renderPackageWorkflow(written, 'main', { databases: ['sqlite'] })).database).toBe(undefined);
+  expect(parseInputs(await renderPackageWorkflow(written, 'main', {})).database).toBe(
+    `'["sqlite", "mysql", "postgres"]'`,
+  );
+  expect(parseInputs(await renderPackageWorkflow(written, 'main', { databases: ['mariadb'] })).database).toBe(
+    `'["mariadb"]'`,
+  );
+
+  // Setup says what it keeps or drops of the file, and when --database has no question to answer
+  const warn = (current, answers = {}, flags = {}) =>
+    setup.warnings(answers, { state: { ...PACKAGE_STATE, defaultBranch: 'main', current }, flags });
+  expect(await warn(unreadable)).toContain(
+    'database is kept as written: setup reads only a JSON list of sqlite, postgres, mysql, mariadb',
+  );
+  expect(await warn({ databases: ['mysql', 'sqlsrv'] }, { databases: ['mysql'] })).toContain(
+    'database drops sqlsrv: use sqlite, postgres, mysql, mariadb',
+  );
+  expect(await warn(packageAnswers({}), {}, { database: 'mysql' })).toContain(
+    '--database is ignored: it lists the databases of a Laravel package whose tests run',
+  );
+  expect(await warn(packageAnswers({}), { databases: ['mysql'] }, { database: 'mysql' })).not.toContain(
+    '--database is ignored: it lists the databases of a Laravel package whose tests run',
+  );
 });
 
 // The layers live in the claude job (package-claude.yml), apart from the tests: a file without it is the old one

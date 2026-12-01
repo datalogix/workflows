@@ -6,12 +6,13 @@ The `tests` job of [`package`](../reference.md#package) calls `laravel-package-t
 
 For each combination of the matrix it:
 
-1. Sets up PHP with the requested extensions.
-2. Restores the Composer cache.
-3. Requires the Laravel version under test (`composer require laravel/framework:<version> --no-update`; skipped with `laravel: '[""]'`, which a [PHP package](../php/package-tests.md) gets) and runs `composer update --prefer-lowest` or `--prefer-stable`.
-4. Runs the tests: `composer test` when `composer.json` defines it, otherwise `vendor/bin/pest` when Pest is installed, otherwise `vendor/bin/phpunit` (or `test-command`; `none` skips the matrix). See [Test scripts](app-tests.md#test-scripts).
+1. With a database server (see [Databases](#databases)), starts it as a service and points the tests at it.
+2. Sets up PHP with the requested extensions.
+3. Restores the Composer cache.
+4. Requires the Laravel version under test (`composer require laravel/framework:<version> --no-update`; skipped with `laravel: '[""]'`, which a [PHP package](../php/package-tests.md) gets) and runs `composer update --prefer-lowest` or `--prefer-stable`.
+5. Runs the tests: `composer test` when `composer.json` defines it, otherwise `vendor/bin/pest` when Pest is installed, otherwise `vendor/bin/phpunit` (or `test-command`; `none` skips the matrix). See [Test scripts](app-tests.md#test-scripts).
 
-Coverage is collected only on the newest combination (highest PHP and Laravel, `prefer-stable`, first OS), with `pcov` by default, uploaded to Codecov (`coverage`) and checked against `min-coverage` (100% by default, see [Minimum coverage](../coverage.md)): the driver slows the tests down, and the other combinations would measure the same code. If `exclude` removes that combination, the run warns and coverage is neither reported nor checked. The other jobs run PHPUnit or Pest with `--no-coverage`, so a coverage report configured in `phpunit.xml` does not fail them with `failOnWarning`. With `composer test`, the flag is passed only when the script is a single PHPUnit or Pest command (e.g. `"test": "vendor/bin/pest"`). The package's `phpunit.xml.dist` must produce a Clover report: see the model in [Minimum coverage](../coverage.md#laravel-packages).
+Coverage is collected only on the newest combination (highest PHP and Laravel, `prefer-stable`, first OS and first database), with `pcov` by default, uploaded to Codecov (`coverage`) and checked against `min-coverage` (100% by default, see [Minimum coverage](../coverage.md)): the driver slows the tests down, and the other combinations would measure the same code. If `exclude` removes that combination, the run warns and coverage is neither reported nor checked. The other jobs run PHPUnit or Pest with `--no-coverage`, so a coverage report configured in `phpunit.xml` does not fail them with `failOnWarning`. With `composer test`, the flag is passed only when the script is a single PHPUnit or Pest command (e.g. `"test": "vendor/bin/pest"`). The package's `phpunit.xml.dist` must produce a Clover report: see the model in [Minimum coverage](../coverage.md#laravel-packages).
 
 A separate `lint` job runs once, outside the matrix, on the highest PHP version of the matrix with `prefer-stable`:
 
@@ -53,6 +54,33 @@ jobs:
 
 Each variant is a job named `variant: <name>`, on the newest combination of the matrix (highest PHP and Laravel, `prefer-stable`, first OS). Before `composer update` it runs `composer remove` for each package of `remove` (from `require` or `require-dev`, wherever `composer.json` has it; one it does not have fails the job) and `composer require --dev` with the packages of `require`, which can carry a version constraint (`laravel/octane:^2.0`). `require` and `remove` are space-separated lists, and a variant needs at least one of them. The tests run with the same command as the matrix (`test-command`), always without coverage. The variants are part of `all-checks`, so a failing one blocks the pull request like the matrix; an empty list (the default) runs none.
 
+## Databases
+
+The matrix runs on SQLite, the package's own connection: nothing is set for it. A package that generates SQL (query builders, migrations, schema helpers) can break on one engine and pass on another, so `database` lists the databases the suite runs on, like the PHP and Laravel versions:
+
+```yaml
+jobs:
+  pipeline:
+    uses: datalogix/workflows/.github/workflows/package.yml@v2
+    secrets: inherit
+    with:
+      database: '["sqlite", "mysql", "postgres"]'
+```
+
+Each database is an axis of the matrix, so every combination runs once per database, as its own job; a server's jobs have its name at the end (`P8.5 - L^13.0 - prefer-stable - ubuntu-latest - mysql`), SQLite's keep today's names. `sqlite`, `postgres`, `mysql` and `mariadb` are accepted; another value fails its jobs with an error. Each server job starts its own service, with the images and credentials of an [app's tests](app-tests.md#test-database) (PostgreSQL 17, MySQL 8.4 or MariaDB 11.4), installs the server's PDO extension (`pdo_pgsql` or `pdo_mysql`) and passes the connection to the tests as environment variables:
+
+| `database` | `DB_CONNECTION` | `DB_HOST` | `DB_PORT` | `DB_DATABASE` | `DB_USERNAME` / `DB_PASSWORD` |
+| --- | --- | --- | --- | --- | --- |
+| `postgres` | `pgsql` | `127.0.0.1` | `5432` | `app` | `app` / `app` |
+| `mysql` | `mysql` | `127.0.0.1` | `3306` | `app` | `root` / `root` |
+| `mariadb` | `mariadb` (Laravel 11+) | `127.0.0.1` | `3306` | `app` | `root` / `root` |
+
+Real environment variables win over the `<env>` of `phpunit.xml` (unless it has `force="true"`), so a `DB_CONNECTION=testing` or `:memory:` there needs no change, and Testbench's database config reads them. A package that picks the connection itself (e.g. `$app['config']->set('database.default', 'testing')` in `defineEnvironment` or `getEnvironmentSetUp`) must read `DB_CONNECTION` instead, e.g. `env('DB_CONNECTION', 'testing')`, or every job still runs on SQLite. The database is empty: the package's tests run their migrations (e.g. `RefreshDatabase` or `defineDatabaseMigrations`). Coverage is collected on the first database of the list, and the [variants](#variants) run on SQLite. The server version cannot be chosen yet.
+
+The servers run only on Linux runners, the only ones with services: with Windows or macOS in `os`, their combinations with a server leave the matrix (added to `exclude`, with a notice), and those runners test on SQLite. A list without `sqlite` needs a Linux runner in `os`.
+
+Setup asks for the databases when the tests run (`--database sqlite,mysql,postgres` answers it), starting from what the workflow file has, keeping its order (the first database gets the coverage report) and adding new ones last, and writes `database` unless the answer is SQLite only. A `database` it cannot read (not a JSON list, or an expression) is kept as written, and a value it does not know is dropped, each with a warning.
+
 ## Customizing the matrix
 
 All matrix inputs are JSON strings. For example, a package that only supports Laravel 13 on PHP 8.3+:
@@ -78,6 +106,7 @@ A package that still supports Laravel 11 adds it back with `laravel: '["^11.0", 
 | `laravel`         | `["^12.0", "^13.0"]`                                                   | Laravel versions (JSON); `[""]` installs no framework                    |
 | `stability`       | `["prefer-lowest", "prefer-stable"]`                                   | Composer stability (JSON)                                               |
 | `exclude`         | Laravel 13 on PHP 8.2; `prefer-lowest` on PHP 8.4 and 8.5              | Matrix exclusions (JSON)                                                |
+| `database`        | `["sqlite"]`                                                           | Databases (JSON): `sqlite`, `postgres`, `mysql` and `mariadb`, each server as a service; see [Databases](#databases) |
 | `os`              | `["ubuntu-latest"]`                                                    | Runners (JSON)                                                          |
 | `extensions`      | `dom, curl, libxml, mbstring, zip, pcntl, pdo, sqlite, pdo_sqlite, gd` | PHP extensions                                                          |
 | `test-command`    | `composer test`, else `vendor/bin/pest`, else `vendor/bin/phpunit`     | Test command; `none` skips the matrix                                   |

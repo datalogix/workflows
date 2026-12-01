@@ -135,13 +135,13 @@ const databaseCheckStep = {
 
 // The databases of the tests laravel-app-tests can give a Laravel app (its database input): SQLite, or a server it
 // starts as a service. none, the input's default, is SQLite
-const DATABASES = [
+export const DATABASES = [
   { value: 'sqlite', label: 'SQLite', hint: 'A file migrated by the tests; phpunit.xml may use :memory:' },
   { value: 'postgres', label: 'PostgreSQL' },
   { value: 'mysql', label: 'MySQL' },
   { value: 'mariadb', label: 'MariaDB', hint: 'Laravel 11+' },
 ];
-const databaseOf = (value) => {
+export const databaseOf = (value) => {
   const database = value?.trim().toLowerCase();
   return database === 'none' ? 'sqlite' : database;
 };
