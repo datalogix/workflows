@@ -55,6 +55,8 @@ When the tests must run on the production database, for features SQLite lacks (t
 
 The server is only for the tests job: Claude's sessions (`@claude`, Fix CI) prepare the app on SQLite, so migrations that need the server warn there and the tests that need it fail.
 
+The database is never chosen for you, but when `phpunit.xml` (or `phpunit.xml.dist` without it) sets `DB_CONNECTION` to `pgsql`, `mysql` or `mariadb` in an `<env>` that is not commented out and `database` is left out (or `sqlite`), the _Check phpunit.xml database_ step of `setup-laravel` warns that no server runs and names the input to set, e.g. `database: postgres`. `sqlite`, no `DB_CONNECTION` or a `database` input give no warning. Claude's sessions, always on SQLite, show it too.
+
 ## Test scripts
 
 The tests job runs the project's own scripts when they are defined, so CI, your machine and Claude run the tests the same way:

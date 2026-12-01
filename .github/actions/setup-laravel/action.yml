@@ -135,6 +135,14 @@ runs:
           npm install --min-release-age=0
         fi
 
+    # Only a warning: the database stays the one of the input
+    - name: Check phpunit.xml database
+      if: hashFiles('artisan') != ''
+      shell: bash
+      env:
+        DATABASE: ${{ inputs.database }}
+      run: bash "$GITHUB_ACTION_PATH/database-hint.sh"
+
     # With a server, the connection also goes to GITHUB_ENV: a real environment variable wins over the <env> of
     # phpunit.xml (e.g. DB_CONNECTION=sqlite with DB_DATABASE=:memory:), which wins over .env. SQLite writes only .env,
     # so phpunit.xml's :memory: keeps working
