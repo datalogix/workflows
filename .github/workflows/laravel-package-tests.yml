@@ -282,17 +282,10 @@ jobs:
           extensions: ${{ inputs.extensions }}${{ steps.database.outputs.extension }}
           coverage: ${{ steps.coverage.outputs.enabled && inputs.coverage-driver || 'none' }}
 
-      - name: Get Composer cache directory
-        id: composer-cache
-        shell: bash
-        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
-
       - name: Cache dependencies
-        uses: actions/cache@v6
+        uses: datalogix/workflows/.github/actions/composer-cache@v2
         with:
-          path: ${{ steps.composer-cache.outputs.dir }}
-          key: composer-${{ matrix.os }}-php-${{ matrix.php }}-laravel-${{ matrix.laravel }}-${{ matrix.stability }}-${{ hashFiles('composer.json') }}
-          restore-keys: composer-${{ matrix.os }}-php-${{ matrix.php }}-laravel-${{ matrix.laravel }}-${{ matrix.stability }}-
+          key: composer-${{ matrix.os }}-php-${{ matrix.php }}-laravel-${{ matrix.laravel }}-${{ matrix.stability }}
 
       - name: Install dependencies
         shell: bash
@@ -445,19 +438,11 @@ jobs:
           extensions: ${{ inputs.extensions }}
           coverage: none
 
-      - name: Get Composer cache directory
-        id: composer-cache
-        if: steps.lint.outputs.enabled
-        shell: bash
-        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
-
       - name: Cache dependencies
         if: steps.lint.outputs.enabled
-        uses: actions/cache@v6
+        uses: datalogix/workflows/.github/actions/composer-cache@v2
         with:
-          path: ${{ steps.composer-cache.outputs.dir }}
-          key: composer-lint-${{ runner.os }}-${{ hashFiles('composer.json') }}
-          restore-keys: composer-lint-${{ runner.os }}-
+          key: composer-lint-${{ runner.os }}
 
       # Each tool below runs even when an earlier one failed, so a run reports every failure at once
       - name: Install dependencies
@@ -785,17 +770,10 @@ jobs:
           extensions: ${{ inputs.extensions }}
           coverage: none
 
-      - name: Get Composer cache directory
-        id: composer-cache
-        shell: bash
-        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
-
       - name: Cache dependencies
-        uses: actions/cache@v6
+        uses: datalogix/workflows/.github/actions/composer-cache@v2
         with:
-          path: ${{ steps.composer-cache.outputs.dir }}
-          key: composer-variant-${{ runner.os }}-php-${{ steps.variant.outputs.php }}-laravel-${{ steps.variant.outputs.laravel }}-${{ matrix.variant.name }}-${{ hashFiles('composer.json') }}
-          restore-keys: composer-variant-${{ runner.os }}-php-${{ steps.variant.outputs.php }}-laravel-${{ steps.variant.outputs.laravel }}-${{ matrix.variant.name }}-
+          key: composer-variant-${{ runner.os }}-php-${{ steps.variant.outputs.php }}-laravel-${{ steps.variant.outputs.laravel }}-${{ matrix.variant.name }}
 
       - name: Install dependencies
         shell: bash
