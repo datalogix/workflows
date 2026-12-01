@@ -151,6 +151,8 @@ jobs:
         with:
           php-version: ${{ inputs.php-version }}
           node-version: ${{ inputs.node-version }}
+          # The session always runs on SQLite, whatever the database input of the tests
+          database-hint: false
 
       - name: Setup JavaScript
         if: steps.check.outputs.skip != 'true' && inputs.stack == 'js'

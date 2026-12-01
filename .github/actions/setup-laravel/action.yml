@@ -14,6 +14,9 @@ inputs:
   database:
     description: Database of a Laravel app's tests (sqlite, postgres, mysql or mariadb); a server must already run on 127.0.0.1 with the credentials of laravel-app-tests' service (app/app on PostgreSQL, root/root on MySQL and MariaDB, database app). It also adds the server's PDO extension
     default: sqlite
+  database-hint:
+    description: Warn when a Laravel app's phpunit.xml (or phpunit.xml.dist) expects a database server and database is sqlite; false turns the warning off (Claude's sessions, which always run on SQLite)
+    default: "true"
 
 outputs:
   mcp-config:
@@ -134,6 +137,15 @@ runs:
           echo "::warning file=package.json::No lockfile is committed, so npm install resolves unpinned versions. Commit the lockfile of the project's package manager."
           npm install --min-release-age=0
         fi
+
+    # Only a warning: the database stays the one of the input
+    - name: Check phpunit.xml database
+      if: hashFiles('artisan') != ''
+      shell: bash
+      env:
+        DATABASE: ${{ inputs.database }}
+        DATABASE_HINT: ${{ inputs.database-hint }}
+      run: bash "$GITHUB_ACTION_PATH/database-hint.sh"
 
     # With a server, the connection also goes to GITHUB_ENV: a real environment variable wins over the <env> of
     # phpunit.xml (e.g. DB_CONNECTION=sqlite with DB_DATABASE=:memory:), which wins over .env. SQLite writes only .env,
