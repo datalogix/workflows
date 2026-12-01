@@ -28,7 +28,7 @@ With `database: postgres`, `mysql` or `mariadb`, the tests job starts that serve
 
 A real environment variable wins over Symfony's `.env` files, so `.env.test` needs no change; Doctrine's `dbname_suffix` of the test environment still applies (`app_test`), which is why MySQL and MariaDB connect as `root`, allowed to create it. With `none` (the default) or `sqlite` nothing is started and `DATABASE_URL` is left to `.env.test`. Setup asks for it when a Symfony app uses Doctrine (`--database` answers it).
 
-To test on the version production runs, set `database-version` (digits and dots, e.g. `"15"` or `"8.0"`): the service runs that image (`postgres:15`) and `DATABASE_URL` uses it as `serverVersion` (`serverVersion=15`, or `serverVersion=10.11-MariaDB` for MariaDB). Any other value fails the run with an error; setup does not ask for it and keeps it. See [Server version](../laravel/app-tests.md#server-version).
+To test on the version production runs, set `database-version` (digits and dots, e.g. `"15"` or `"8.0"`): the service runs that image (`postgres:15`) and `DATABASE_URL` uses it as `serverVersion` (`serverVersion=15`; MySQL and MariaDB get major.minor.patch, as Doctrine expects: `8.0` is `serverVersion=8.0.0`, `10.11` is `serverVersion=10.11.0-MariaDB`). Any other value fails the run with an error; setup does not ask for it, keeps it while `database` stays the same and drops it when `database` changes. See [Server version](../laravel/app-tests.md#server-version).
 
 The server is only for the tests job: Claude's sessions (`@claude`, Fix CI) prepare the app without it, so their migrations warn and the tests that need the database fail there.
 

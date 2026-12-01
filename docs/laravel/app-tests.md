@@ -66,7 +66,7 @@ The server is PostgreSQL 17, MySQL 8.4 or MariaDB 11.4 (the images `postgres:17`
       database-version: "15"   # postgres:15; quoted, so YAML keeps it a string
 ```
 
-Only digits and dots are accepted (`15`, `8.0`, `10.11`): any other value fails the run with an error, before the server starts. Setup does not ask for it, and keeps it when it rewrites the workflow file. Without a server (`database` left out or `sqlite`), it does nothing and only warns.
+Only digits and dots are accepted (`15`, `8.0`, `10.11`): any other value fails the run with an error, before the server starts. Setup does not ask for it: it keeps it when it rewrites the workflow file, and drops it when `database` changes, since it is a tag of one engine's image. Without a server (`database` left out or `sqlite`), it does nothing and only warns.
 
 ## Test scripts
 

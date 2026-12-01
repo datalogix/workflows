@@ -24,6 +24,7 @@ jobs:
       deploy: forge        # remove the line to disable deploys
       monitoring: sentry   # or inspector; without either: incidents: false
       database: postgres   # Symfony with Doctrine: mysql, mariadb, or none for the database of .env.test
+      # database-version: "15"   # the server version, to match production (postgres:15); empty is PostgreSQL 17, MySQL 8.4 or MariaDB 11.4
       pint: false          # Pint, PHPStan and Rector run when installed; false turns each off
       lint-command: vendor/bin/php-cs-fixer fix --dry-run --diff   # PHP-CS-Fixer, ECS or Psalm
 ```

@@ -285,12 +285,17 @@ describe('setup steps', () => {
     expect(parseInputs(await renderProjectWorkflow({ deploy: 'none' }, written)).database).toBe('postgres');
   });
 
-  test('keeps the database-version of the workflow file, which it does not ask for', async () => {
+  test('keeps the database-version of the workflow file, which it does not ask for, while the engine stays', async () => {
     const existing = await renderProjectWorkflow({ deploy: 'none', database: 'postgres' });
     const withVersion = existing.replace(/^(\s+)database: postgres$/m, '$&\n$1database-version: "15"');
     expect(parseInputs(withVersion)['database-version']).toBe('"15"');
-    for (const answers of [{ deploy: 'none' }, { deploy: 'none', database: 'mysql' }]) {
+    for (const answers of [{ deploy: 'none' }, { deploy: 'none', database: 'postgres' }]) {
       expect(parseInputs(await renderProjectWorkflow(answers, withVersion))['database-version']).toBe('"15"');
+    }
+    // A version is a tag of one engine's image: another engine, or none, drops it
+    for (const database of ['mysql', 'sqlite', 'none']) {
+      const written = parseInputs(await renderProjectWorkflow({ deploy: 'none', database }, withVersion));
+      expect(written['database-version']).toBe(undefined);
     }
   });
 
