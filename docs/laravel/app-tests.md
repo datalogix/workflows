@@ -55,7 +55,7 @@ When the tests must run on the production database, for features SQLite lacks (t
 
 The server is only for the tests job: Claude's sessions (`@claude`, Fix CI) prepare the app on SQLite, so migrations that need the server warn there and the tests that need it fail.
 
-The database is never chosen for you, but when `phpunit.xml` (or `phpunit.xml.dist` without it) sets `DB_CONNECTION` to `pgsql`, `mysql` or `mariadb` in an `<env>` that is not commented out and `database` is left out (or `sqlite`), the _Check phpunit.xml database_ step of `setup-laravel` warns that no server runs and names the input to set, e.g. `database: postgres`. `sqlite`, no `DB_CONNECTION` or a `database` input give no warning. Claude's sessions, always on SQLite, show it too.
+The database is never chosen for you, but when `phpunit.xml` (or `phpunit.xml.dist` without it) sets `DB_CONNECTION` to `pgsql`, `mysql` or `mariadb`, or `DB_URL` with one of those schemes (`pgsql`, `postgres` or `postgresql`, `mysql`, `mariadb`), in an `<env>` or `<server>` that is not commented out, and `database` is left out (or `sqlite`), the _Check phpunit.xml database_ step of `setup-laravel` warns that no server runs and names the input to set, e.g. `database: postgres`. `DB_URL` wins over `DB_CONNECTION`, and `<server>` over `<env>`, as in Laravel. `sqlite`, no `DB_CONNECTION` or `DB_URL`, or a `database` input give no warning, and a file that cannot be read only warns that it was not checked. Only `phpunit.xml` and `phpunit.xml.dist` at the root of the project are read: a `test-command` that passes another file with `-c` gets no warning. Claude's sessions, always on SQLite, turn the warning off (the `database-hint: false` input of `setup-laravel`).
 
 ## Test scripts
 
