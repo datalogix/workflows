@@ -28,7 +28,6 @@ jobs:
     with:
       stack: js
       language: en
-      show-full-output: true
       extra-instructions: >-
         This repository is datalogix/workflows itself: follow its CLAUDE.md, which keeps the workflows, docs, examples
         and CLI in sync. Its plugins (core, laravel, php, js) describe the projects that use these workflows, not this
