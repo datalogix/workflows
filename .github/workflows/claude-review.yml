@@ -117,6 +117,7 @@ jobs:
       # The timeout is the step's, not the job's: a job that times out is cancelled, like one a newer run replaces, and
       # only a failure makes the warn job comment
       - name: Run Claude Code Review
+        id: claude
         if: steps.workflow.outputs.changed != 'true'
         timeout-minutes: ${{ inputs.timeout-minutes }}
         uses: anthropics/claude-code-action@v1
@@ -135,6 +136,12 @@ jobs:
             ${{ inputs.model != '' && format('--model {0}', inputs.model) || '' }}
             --max-turns ${{ inputs.max-turns }}
             --append-system-prompt "Before starting, load the core:conventions skill and follow its language rules: write every review comment in the team language. Team language: ${{ inputs.language }}. ${{ inputs.extra-instructions }}"
+
+      - name: Show Claude's error
+        if: failure() && steps.claude.outcome == 'failure'
+        uses: datalogix/workflows/.github/actions/claude-error@v2
+        with:
+          execution-file: ${{ steps.claude.outputs.execution_file }}
 
   # A review that fails (max-turns, the timeout, an error of the action) may leave the pull request with part of its
   # comments or none: say so there. Not when the review is cancelled, since a newer run replaces it. A job of its own so

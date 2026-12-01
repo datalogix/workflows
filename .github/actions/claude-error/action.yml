@@ -1,0 +1,16 @@
+name: Datalogix Claude error
+description: After a failed Claude session, shows the error the session ended with (e.g. the API's), and nothing else from the session
+
+inputs:
+  execution-file:
+    description: The execution_file output of claude-code-action
+    required: true
+
+runs:
+  using: composite
+
+  steps:
+    - shell: bash
+      env:
+        EXECUTION_FILE: ${{ inputs.execution-file }}
+      run: bash "$GITHUB_ACTION_PATH/claude-error.sh"
