@@ -491,11 +491,23 @@ jobs:
           key: phpstan-${{ runner.os }}-${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || github.sha }}
           restore-keys: phpstan-${{ runner.os }}-
 
+      # Larastan boots the package on Testbench's skeleton, which a fresh install leaves without its vendor link and
+      # package manifest: its first boot writes an empty manifest and rewrites it once the link exists. PHPStan runs
+      # with OPcache and no timestamp checks, so after a restored result cache the second boot can read the empty
+      # manifest and the discovered providers (Livewire, say) are missing. Booting once in a plain PHP process first
+      # leaves the skeleton ready; a failure there is left to PHPStan to report
       - name: PHPStan
         id: phpstan
         if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.lint.outputs.phpstan }}
         shell: bash
-        run: vendor/bin/phpstan analyse --no-progress --error-format=github --memory-limit=2G
+        run: |
+          for bootstrap in vendor/larastan/larastan/bootstrap.php vendor/nunomaduro/larastan/bootstrap.php; do
+            if [ -f "$bootstrap" ]; then
+              php -r "require 'vendor/autoload.php'; require '$bootstrap';" >/dev/null 2>&1 || true
+              break
+            fi
+          done
+          vendor/bin/phpstan analyse --no-progress --error-format=github --memory-limit=2G
 
       # Also after errors: the result cache still holds every file analysed. Not in the merge queue, whose temporary
       # branches no other run can read
