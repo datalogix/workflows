@@ -153,7 +153,9 @@ test('asks for the database server of the tests of a Symfony app with Doctrine, 
   expect(step.when({}, { state: { ...symfony, database: false } })).toBe(false);
   expect(step.when({}, { state: plain })).toBe(false);
   expect(step.validate('MariaDB')).toBe(undefined);
-  expect(step.validate('sqlite')).toBe('use none, postgres, mysql, mariadb');
+  expect(step.validate('sqlite')).toBe(undefined);
+  expect(step.parse('SQLite')).toBe('none');
+  expect(step.validate('oracle')).toBe('use none, postgres, mysql, mariadb (sqlite is read as none)');
   expect(step.parse(' Postgres ')).toBe('postgres');
 
   const written = await renderProjectWorkflow({ stack: 'php', deploy: 'none', database: 'postgres' });

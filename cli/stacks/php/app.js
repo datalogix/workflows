@@ -123,17 +123,22 @@ const DATABASES = [
   { value: 'mysql', label: 'MySQL' },
   { value: 'mariadb', label: 'MariaDB' },
 ];
+// sqlite starts no service either, as for a Laravel app, so it is read as none
+const databaseOf = (value) => {
+  const database = value?.trim().toLowerCase();
+  return database === 'sqlite' ? 'none' : database;
+};
 const validDatabase = (value) =>
-  DATABASES.some((database) => database.value === value?.trim().toLowerCase())
+  DATABASES.some((database) => database.value === databaseOf(value))
     ? undefined
-    : `use ${DATABASES.map((database) => database.value).join(', ')}`;
+    : `use ${DATABASES.map((database) => database.value).join(', ')} (sqlite is read as none)`;
 
 /** The database server of the tests, asked of a Symfony app with Doctrine. */
 const databaseStep = {
   id: 'database',
   flag: 'database',
   validate: validDatabase,
-  parse: (value) => value.trim().toLowerCase(),
+  parse: databaseOf,
   when: (a, ctx) => ctx.state.framework === 'symfony' && ctx.state.database,
   ask: async ({ header, ctx }) =>
     orExit(
