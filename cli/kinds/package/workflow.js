@@ -83,11 +83,18 @@ export function packageAnswers(inputs, claudeInputs = {}) {
     js: flagOf(inputs.js),
     typecheck: flagOf(inputs.typecheck),
     jsTests: flagOf(inputs['js-tests']),
-    // As written, lowercase (expressions compare them ignoring case); SQLite only without the input
-    databases: listOf(inputs.database)?.map((database) => String(database).toLowerCase()) ?? ['sqlite'],
+    // As written, lowercase (expressions compare them ignoring case); SQLite only without the input, and null for a
+    // value setup cannot read (not a JSON list, an expression), which it then keeps as it is
+    databases:
+      inputs.database === undefined
+        ? ['sqlite']
+        : (listOf(inputs.database)?.map((database) => String(database).toLowerCase()) ?? null),
     ...toolAnswers(inputs),
   };
 }
+
+/** The databases a Laravel package's tests can run on (laravel-package-tests' database input). */
+export const PACKAGE_DATABASES = ['sqlite', 'postgres', 'mysql', 'mariadb'];
 
 /** Whether the databases of the tests are package.yml's default, SQLite only, which is not written. */
 const sqliteOnly = (databases) => databases.length === 1 && databases[0] === 'sqlite';

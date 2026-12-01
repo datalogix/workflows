@@ -1,4 +1,6 @@
 import { packageKind } from '../../kinds/package/index.js';
+import { PACKAGE_DATABASES } from '../../kinds/package/workflow.js';
+import { NO_TESTS } from '../../lib/tools.js';
 import { clack, orExit, question } from '../../lib/ui.js';
 import { DATABASES, databaseOf, jsStep, jsTestsStep, nodeScripts, typecheckStep } from './app.js';
 import { inspectTools, NO_TOOLS, toolSteps } from './tools.js';
@@ -6,7 +8,7 @@ import { inspectTools, NO_TOOLS, toolSteps } from './tools.js';
 // What a Laravel package adds to package.yml (cli/kinds/package/index.js): its lint and test tools, the databases of
 // its tests and package.json scripts
 
-const VALUES = DATABASES.map((database) => database.value);
+const VALUES = PACKAGE_DATABASES;
 // --database sqlite,mysql,postgres: none is SQLite, as for an app
 const databaseList = (value) => [...new Set(value.split(',').map(databaseOf).filter(Boolean))];
 
@@ -21,9 +23,14 @@ export const databasesStep = {
       : `use ${VALUES.join(', ')} separated by commas`;
   },
   parse: databaseList,
+  // Not when the tests are off; a value setup cannot read is kept (setup warns) unless --database replaces it
+  when: (a, ctx) =>
+    ctx.state.current?.tests !== false &&
+    (a.testRun ?? ctx.state.current?.testCommand) !== NO_TESTS &&
+    (ctx.state.current?.databases !== null || ctx.flags?.database !== undefined),
   ask: async ({ header, ctx }) => {
     const current = (ctx.state.current?.databases ?? []).filter((database) => VALUES.includes(database));
-    return orExit(
+    const chosen = orExit(
       await clack.multiselect({
         message: question(
           header,
@@ -39,6 +46,8 @@ export const databasesStep = {
         required: true,
       }),
     );
+    // The file's order, which picks the database of the coverage report (the first), then the new ones
+    return [...current.filter((database) => chosen.includes(database)), ...chosen.filter((d) => !current.includes(d))];
   },
 };
 

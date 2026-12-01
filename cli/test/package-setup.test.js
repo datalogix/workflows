@@ -313,6 +313,20 @@ test('asks a Laravel package for the databases of its tests, starting from the w
   // A value the workflow rejects is not offered
   expect(await ask({ databases: ['oracle'] })).toStrictEqual(['sqlite']);
   expect(asked[0].options.map((option) => option.value)).toStrictEqual(['sqlite', 'postgres', 'mysql', 'mariadb']);
+  // The multiselect answers in the order of its options: the file's order stays, as the first database gets the
+  // coverage report, and a new one goes last
+  vi.mocked(clack.multiselect).mockImplementation(async () => ['sqlite', 'postgres', 'mysql']);
+  expect(await ask({ databases: ['mysql', 'sqlite'] })).toStrictEqual(['mysql', 'sqlite', 'postgres']);
+
+  // Not asked when the tests are off, nor for a value setup cannot read, unless --database replaces it
+  const applies = (current, flags = {}) => step.when({}, { state: { current }, flags });
+  expect(applies(packageAnswers({}))).toBe(true);
+  expect(applies({ ...packageAnswers({}), tests: false })).toBe(false);
+  expect(step.when({ testRun: 'none' }, { state: { current: packageAnswers({}) } })).toBe(false);
+  const unreadable = packageAnswers({ database: '${{ vars.TEST_DATABASES }}' });
+  expect(unreadable.databases).toBe(null);
+  expect(applies(unreadable)).toBe(false);
+  expect(applies(unreadable, { database: 'mysql' })).toBe(true);
 
   const written = await renderPackageWorkflow('', 'main', { databases: ['sqlite', 'mysql', 'postgres'] });
   expect(parseInputs(written).database).toBe(`'["sqlite", "mysql", "postgres"]'`);
@@ -324,6 +338,22 @@ test('asks a Laravel package for the databases of its tests, starting from the w
   );
   expect(parseInputs(await renderPackageWorkflow(written, 'main', { databases: ['mariadb'] })).database).toBe(
     `'["mariadb"]'`,
+  );
+
+  // Setup says what it keeps or drops of the file, and when --database has no question to answer
+  const warn = (current, answers = {}, flags = {}) =>
+    setup.warnings(answers, { state: { ...PACKAGE_STATE, defaultBranch: 'main', current }, flags });
+  expect(await warn(unreadable)).toContain(
+    'database is kept as written: setup reads only a JSON list of sqlite, postgres, mysql, mariadb',
+  );
+  expect(await warn({ databases: ['mysql', 'sqlsrv'] }, { databases: ['mysql'] })).toContain(
+    'database drops sqlsrv: use sqlite, postgres, mysql, mariadb',
+  );
+  expect(await warn(packageAnswers({}), {}, { database: 'mysql' })).toContain(
+    '--database is ignored: it lists the databases of a Laravel package whose tests run',
+  );
+  expect(await warn(packageAnswers({}), { databases: ['mysql'] }, { database: 'mysql' })).not.toContain(
+    '--database is ignored: it lists the databases of a Laravel package whose tests run',
   );
 });
 

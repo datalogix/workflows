@@ -77,7 +77,9 @@ Each database is an axis of the matrix, so every combination runs once per datab
 
 Real environment variables win over the `<env>` of `phpunit.xml` (unless it has `force="true"`), so a `DB_CONNECTION=testing` or `:memory:` there needs no change, and Testbench's database config reads them. A package that picks the connection itself (e.g. `$app['config']->set('database.default', 'testing')` in `defineEnvironment` or `getEnvironmentSetUp`) must read `DB_CONNECTION` instead, e.g. `env('DB_CONNECTION', 'testing')`, or every job still runs on SQLite. The database is empty: the package's tests run their migrations (e.g. `RefreshDatabase` or `defineDatabaseMigrations`). Coverage is collected on the first database of the list, and the [variants](#variants) run on SQLite. The server version cannot be chosen yet.
 
-Setup asks for the databases (`--database sqlite,mysql,postgres` answers it), starting from what the workflow file has, and writes `database` unless the answer is SQLite only.
+The servers run only on Linux runners, the only ones with services: with Windows or macOS in `os`, their combinations with a server leave the matrix (added to `exclude`, with a notice), and those runners test on SQLite. A list without `sqlite` needs a Linux runner in `os`.
+
+Setup asks for the databases when the tests run (`--database sqlite,mysql,postgres` answers it), starting from what the workflow file has, keeping its order (the first database gets the coverage report) and adding new ones last, and writes `database` unless the answer is SQLite only. A `database` it cannot read (not a JSON list, or an expression) is kept as written, and a value it does not know is dropped, each with a warning.
 
 ## Customizing the matrix
 

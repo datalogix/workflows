@@ -40,6 +40,7 @@ import {
   FIX_CI,
   FIX_SECURITY,
   layersOn,
+  PACKAGE_DATABASES,
   PACKAGE_LAYERS,
   PACKAGE_REF,
   packageTemplate,
@@ -279,6 +280,17 @@ async function setupWarnings(answers, ctx) {
     await packageTemplate(defaultBranch, layersOn({ ...ctx.state.current, ...answers })),
     await renderPackageWorkflow(workflow ?? '', defaultBranch, answers),
   );
+  // The databases of the tests: what setup keeps or drops from the file, and a flag no question of this stack reads
+  const databases = ctx.state.current?.databases;
+  if (databases === null && answers.databases === undefined) {
+    warnings.push(`database is kept as written: setup reads only a JSON list of ${PACKAGE_DATABASES.join(', ')}`);
+  } else if (answers.databases !== undefined) {
+    const unknown = (databases ?? []).filter((database) => !PACKAGE_DATABASES.includes(database));
+    if (unknown.length) warnings.push(`database drops ${unknown.join(', ')}: use ${PACKAGE_DATABASES.join(', ')}`);
+  }
+  if (ctx.flags?.database !== undefined && answers.databases === undefined) {
+    warnings.push('--database is ignored: it lists the databases of a Laravel package whose tests run');
+  }
   // The security inputs the answers leave without effect, as check reports them
   const a = { ...ctx.state.current, ...answers };
   securityInputItems({ warn: (title) => warnings.push(title), error: (title) => warnings.push(title) }, a, {
