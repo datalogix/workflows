@@ -133,6 +133,10 @@ on:
         type: string
         default: none
         description: Database of the tests; postgres, mysql or mariadb starts that server as a service, and points a Laravel app's DB_* variables or a Symfony app's DATABASE_URL at it; none (the default) is the stack's default, SQLite for Laravel and the database of .env.test for Symfony, and so is sqlite
+      database-version:
+        type: string
+        default: ""
+        description: Version of the database server (the image tag, digits and dots, e.g. 16 or 8.0), which the Symfony DATABASE_URL also uses as serverVersion; empty is postgres 17, mysql 8.4 or mariadb 11.4
       test-command:
         type: string
         default: ""
@@ -310,6 +314,7 @@ jobs:
       typecheck: ${{ inputs.typecheck }}
       js-tests: ${{ inputs.js-tests }}
       database: ${{ inputs.database }}
+      database-version: ${{ inputs.database-version }}
       audit: ${{ inputs.audit }}
       composer-audit: ${{ inputs.composer-audit }}
       node-audit: ${{ inputs.node-audit }}

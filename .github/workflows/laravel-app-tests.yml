@@ -82,9 +82,42 @@ on:
         type: string
         default: none
         description: Database of the tests; postgres, mysql or mariadb starts that server as a service, and points a Laravel app's DB_* variables or a Symfony app's DATABASE_URL at it; none (the default) is the stack's default, SQLite for Laravel and the database of .env.test for Symfony, and so is sqlite
+      database-version:
+        type: string
+        default: ""
+        description: Version of the database server (the image tag, digits and dots, e.g. 16 or 8.0), which the Symfony DATABASE_URL also uses as serverVersion; empty is postgres 17, mysql 8.4 or mariadb 11.4
 
 jobs:
+  # Checks database-version before the tests job starts its service, which would otherwise fail with Docker's error on
+  # a tag it cannot parse. Only when the input is set, so no runner starts for it otherwise
+  database-version:
+    if: inputs.database-version != ''
+    runs-on: ubuntu-latest
+
+    permissions: {}
+
+    timeout-minutes: 5
+
+    steps:
+      - name: Check the database version
+        shell: bash
+        env:
+          DATABASE: ${{ inputs.database }}
+          VERSION: ${{ inputs.database-version }}
+        run: |
+          if ! [[ "$VERSION" =~ ^[0-9]+(\.[0-9]+)*$ ]]; then
+            echo "::error::database-version '$VERSION' is not a version; use digits and dots, e.g. 16 or 8.0"
+            exit 1
+          fi
+          case "$DATABASE" in
+            postgres | mysql | mariadb) ;;
+            *) echo "::warning::database-version $VERSION does nothing with database '$DATABASE'; it picks the version of postgres, mysql or mariadb" ;;
+          esac
+
   tests:
+    # Runs when database-version failed too, so its required check fails rather than being skipped
+    needs: [database-version]
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
 
     permissions:
@@ -100,10 +133,11 @@ jobs:
 
     # The database server of the database input; an empty image (none, sqlite) starts no service. The credentials are
     # those setup-laravel gives Laravel and of the DATABASE_URL below, root for MySQL and MariaDB so Doctrine can create
-    # the _test database of Symfony's test env
+    # the _test database of Symfony's test env. The image is <engine>:<database-version>, the default version without it,
+    # and none when database-version is invalid (the first step fails)
     services:
       database:
-        image: ${{ inputs.database == 'postgres' && 'postgres:17' || inputs.database == 'mysql' && 'mysql:8.4' || inputs.database == 'mariadb' && 'mariadb:11.4' || '' }}
+        image: ${{ needs.database-version.result != 'failure' && (inputs.database == 'postgres' && format('postgres:{0}', inputs.database-version || '17') || inputs.database == 'mysql' && format('mysql:{0}', inputs.database-version || '8.4') || inputs.database == 'mariadb' && format('mariadb:{0}', inputs.database-version || '11.4')) || '' }}
         env:
           POSTGRES_USER: app
           POSTGRES_PASSWORD: app
@@ -119,6 +153,15 @@ jobs:
           ${{ inputs.database == 'postgres' && '--health-cmd "pg_isready -U app" --health-interval 5s --health-timeout 5s --health-retries 20' || inputs.database == 'mariadb' && '--health-cmd "healthcheck.sh --connect --innodb_initialized" --health-interval 5s --health-timeout 5s --health-retries 20' || '--health-cmd "mysqladmin ping -h 127.0.0.1 -proot" --health-interval 5s --health-timeout 5s --health-retries 20' }}
 
     steps:
+      - name: Check the database version
+        if: needs.database-version.result == 'failure'
+        shell: bash
+        env:
+          VERSION: ${{ inputs.database-version }}
+        run: |
+          echo "::error::database-version '$VERSION' is not a version; use digits and dots, e.g. 16 or 8.0"
+          exit 1
+
       - name: Checkout code
         uses: actions/checkout@v7
         with:
@@ -135,11 +178,18 @@ jobs:
         shell: bash
         env:
           DATABASE: ${{ inputs.database }}
+          # Checked by the database-version job
+          VERSION: ${{ inputs.database-version }}
         run: |
+          # Doctrine reads a MySQL or MariaDB serverVersion as major.minor.patch (10.11 is 10.11.0)
+          full=$VERSION
+          until [[ -z "$full" || "$full" =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]]; do
+            full="$full.0"
+          done
           case "$DATABASE" in
-            postgres) url='postgresql://app:app@127.0.0.1:5432/app?serverVersion=17&charset=utf8' ;;
-            mysql) url='mysql://root:root@127.0.0.1:3306/app?serverVersion=8.4.0&charset=utf8mb4' ;;
-            mariadb) url='mysql://root:root@127.0.0.1:3306/app?serverVersion=11.4.0-MariaDB&charset=utf8mb4' ;;
+            postgres) url="postgresql://app:app@127.0.0.1:5432/app?serverVersion=${VERSION:-17}&charset=utf8" ;;
+            mysql) url="mysql://root:root@127.0.0.1:3306/app?serverVersion=${full:-8.4.0}&charset=utf8mb4" ;;
+            mariadb) url="mysql://root:root@127.0.0.1:3306/app?serverVersion=${full:-11.4.0}-MariaDB&charset=utf8mb4" ;;
             *)
               echo "::error::database '$DATABASE' is not supported; use postgres, mysql, mariadb, sqlite or none"
               exit 1
