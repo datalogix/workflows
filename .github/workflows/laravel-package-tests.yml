@@ -8,7 +8,7 @@ on:
         default: '["ubuntu-latest"]'
       php:
         type: string
-        default: '["8.2", "8.3", "8.4", "8.5"]'
+        default: '["8.2", "8.3", "8.4", "8.5", "8.6"]'
       laravel:
         type: string
         default: '["^12.0", "^13.0"]'
@@ -21,8 +21,10 @@ on:
         default: |
           [
             {"laravel": "^13.0", "php": "8.2"},
+            {"laravel": "^12.0", "php": "8.6"},
             {"stability": "prefer-lowest", "php": "8.4"},
-            {"stability": "prefer-lowest", "php": "8.5"}
+            {"stability": "prefer-lowest", "php": "8.5"},
+            {"stability": "prefer-lowest", "php": "8.6"}
           ]
       database:
         type: string

@@ -48,7 +48,7 @@ It ends with the commit to make and, without a ruleset, the `protect` command to
        # All inputs are optional:
        # with:
        #   laravel: '["^11.0", "^12.0", "^13.0"]'
-       #   php: '["8.3", "8.4", "8.5"]'
+       #   php: '["8.3", "8.4", "8.5", "8.6"]'
        #   pint: false
        #   min-coverage: 90   # 100 by default; 0 turns the coverage check off
        #   api-check: true    # fail on pull requests that break the public API (js: check what is published)
