@@ -137,7 +137,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        php: ["8.3", "8.4", "8.5"]
+        php: ["8.3", "8.4", "8.5", "8.6"]
         node: ["22", "24"]
         boost: [false, true]
         pm: [npm]
@@ -148,11 +148,11 @@ jobs:
             boost: false
             pm: npm
           # Node 25+ no longer ships Corepack
-          - php: "8.5"
+          - php: "8.6"
             node: "25"
             boost: false
             pm: pnpm
-          - php: "8.5"
+          - php: "8.6"
             node: "24"
             boost: false
             pm: yarn

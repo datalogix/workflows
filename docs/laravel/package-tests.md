@@ -67,7 +67,7 @@ jobs:
       database: '["sqlite", "mysql", "postgres"]'
 ```
 
-Each database is an axis of the matrix, so every combination runs once per database, as its own job; a server's jobs have its name at the end (`P8.5 - L^13.0 - prefer-stable - ubuntu-latest - mysql`), SQLite's keep today's names. `sqlite`, `postgres`, `mysql` and `mariadb` are accepted; another value fails its jobs with an error. Each server job starts its own service, with the images and credentials of an [app's tests](app-tests.md#test-database) (PostgreSQL 17, MySQL 8.4 or MariaDB 11.4), installs the server's PDO extension (`pdo_pgsql` or `pdo_mysql`) and passes the connection to the tests as environment variables:
+Each database is an axis of the matrix, so every combination runs once per database, as its own job; a server's jobs have its name at the end (`P8.6 - L^13.0 - prefer-stable - ubuntu-latest - mysql`), SQLite's keep today's names. `sqlite`, `postgres`, `mysql` and `mariadb` are accepted; another value fails its jobs with an error. Each server job starts its own service, with the images and credentials of an [app's tests](app-tests.md#test-database) (PostgreSQL 17, MySQL 8.4 or MariaDB 11.4), installs the server's PDO extension (`pdo_pgsql` or `pdo_mysql`) and passes the connection to the tests as environment variables:
 
 | `database` | `DB_CONNECTION` | `DB_HOST` | `DB_PORT` | `DB_DATABASE` | `DB_USERNAME` / `DB_PASSWORD` |
 | --- | --- | --- | --- | --- | --- |
@@ -91,7 +91,7 @@ jobs:
     uses: datalogix/workflows/.github/workflows/package.yml@v2
     secrets: inherit
     with:
-      php: '["8.3", "8.4", "8.5"]'
+      php: '["8.3", "8.4", "8.5", "8.6"]'
       laravel: '["^13.0"]'
       exclude: "[]"
 ```
@@ -102,10 +102,10 @@ A package that still supports Laravel 11 adds it back with `laravel: '["^11.0", 
 
 | Input             | Default                                                                | Description                                                             |
 | ----------------- | ---------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| `php`             | `["8.2", "8.3", "8.4", "8.5"]`                                         | PHP versions (JSON)                                                     |
+| `php`             | `["8.2", "8.3", "8.4", "8.5", "8.6"]`                                  | PHP versions (JSON)                                                     |
 | `laravel`         | `["^12.0", "^13.0"]`                                                   | Laravel versions (JSON); `[""]` installs no framework                    |
 | `stability`       | `["prefer-lowest", "prefer-stable"]`                                   | Composer stability (JSON)                                               |
-| `exclude`         | Laravel 13 on PHP 8.2; `prefer-lowest` on PHP 8.4 and 8.5              | Matrix exclusions (JSON)                                                |
+| `exclude`         | Laravel 13 on PHP 8.2; Laravel 12 on PHP 8.6; `prefer-lowest` on PHP 8.4, 8.5 and 8.6 | Matrix exclusions (JSON)                                                |
 | `database`        | `["sqlite"]`                                                           | Databases (JSON): `sqlite`, `postgres`, `mysql` and `mariadb`, each server as a service; see [Databases](#databases) |
 | `os`              | `["ubuntu-latest"]`                                                    | Runners (JSON)                                                          |
 | `extensions`      | `dom, curl, libxml, mbstring, zip, pcntl, pdo, sqlite, pdo_sqlite, gd` | PHP extensions                                                          |
