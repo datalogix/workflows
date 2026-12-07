@@ -131,7 +131,8 @@ jobs:
           plugins: |
             code-review@claude-code-plugins
             ${{ steps.plugins.outputs.plugins }}
-          prompt: /code-review:code-review ${{ github.repository }}/pull/${{ github.event.pull_request.number }}
+          # Without --comment the code-review command only prints its findings in the job and posts nothing
+          prompt: /code-review:code-review ${{ github.repository }}/pull/${{ github.event.pull_request.number }} --comment
           claude_args: |
             ${{ inputs.model != '' && format('--model {0}', inputs.model) || '' }}
             --max-turns ${{ inputs.max-turns }}
