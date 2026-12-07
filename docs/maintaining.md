@@ -5,7 +5,7 @@
 Repositories call the workflows with `@v2`, so changes on `main` reach them only when a release is published:
 
 1. Merge the changes into `main` and make sure `ci` passes.
-   - `ci` does not run `laravel-package-tests`, `laravel-app-tests`, `deploy` or `release-pr` (only its script is unit tested; the GitHub App token path needs a real project). When they change, first point a package or project at the branch (`laravel-package-tests.yml@<branch>`: `package.yml` still calls the released `laravel-package-tests`) and open a test pull request there.
+   - `ci` does not run `laravel-package-tests`, `laravel-app-tests`, `package-claude`, `package-release`, `deploy`, `release-pr`, `update-stacked` or the Claude workflows (`claude`, `claude-review`, `claude-security-review`, `claude-fix-ci`, `claude-fix-security`, `incident`): only their scripts are unit tested, and the GitHub App token path needs a real project. When they change, first point a package or project at the branch (`laravel-package-tests.yml@<branch>`: `package.yml` still calls the released `laravel-package-tests`) and open a test pull request there.
    - The scripts of `coverage`, `risk-gate`, `deploy`, `incident`, `js-lint`, `release-pr`, `security-review`, `workflow-file` and `write-access` live in [`.github/actions`](../.github/actions) and are unit tested by `ci`. The workflows call those actions with `@v2`, so to try a script change in a project, also point the action references in the workflow at the branch.
 2. Publish a GitHub release tagged `vX.Y.Z` (for example `v2.1.0`). The `release` workflow moves the major tag (`v2`) to it when it is the newest release of that major (a hotfix of an older minor or a re-run of an old release leaves `v2` where it is), also when a pre-release is promoted; other tag formats are rejected. Re-running it is safe.
 
@@ -38,7 +38,7 @@ A new push to a pull request cancels its previous run; runs on `main` always fin
 
 ## Claude in this repository
 
-`.github/workflows/datalogix.yml` gives this repository the Claude layer a project gets: `@claude` on issues and pull requests, and the `claude` and `claude-plan` labels, through the released `claude.yml@v2` (so a change to `claude.yml` reaches it only with a release). It runs with `stack: js` and `language: en`, and its `extra-instructions` point Claude at `CLAUDE.md` and at the checks of `ci.yml`. It needs `CLAUDE_CODE_OAUTH_TOKEN` (an organization secret available to this repository, or a repository secret) and the `claude` and `claude-plan` labels; the Claude GitHub App has the `workflows` permission it needs to push changes to `.github/workflows/`.
+`.github/workflows/datalogix.yml` gives this repository the Claude layers a project gets: `@claude` on issues and pull requests, and the `claude` and `claude-plan` labels, through the released `claude.yml@v2`, and a code review when a pull request is opened, reopened or marked ready, through the released `claude-review.yml@v2` (so a change to either reaches it only with a release; a pull request that changes `datalogix.yml` itself is not reviewed). Both run with `stack: js` and `language: en`, and their `extra-instructions` point Claude at `CLAUDE.md` (and the `claude` job at the checks of `ci.yml`). It needs `CLAUDE_CODE_OAUTH_TOKEN` (an organization secret available to this repository, or a repository secret) and the `claude` and `claude-plan` labels; the Claude GitHub App has the `workflows` permission it needs to push changes to `.github/workflows/`.
 
 ## Working locally
 
