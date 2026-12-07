@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Reusable GitHub Actions workflows for Datalogix Laravel projects and packages, plus everything they depend on: composite actions (`.github/actions`), Claude Code plugins (`plugins/core`, `plugins/ci`, `plugins/laravel`, `plugins/php`, `plugins/js`), a Cloudflare Worker that relays monitoring webhooks (`relay/`) and the `setup` / `check` / `protect` / `org` command (`cli/`). Projects consume it by tag, never by npm package. The repository must stay public (public packages can only call reusable workflows from public repositories) and holds no secrets.
 
-This repository runs only `ci.yml` (its checks), `release.yml` and its own `.github/workflows/datalogix.yml`, which calls the released `claude.yml@v2` so `@claude` and the `claude` / `claude-plan` labels work on its issues and pull requests (see `docs/maintaining.md`); every other workflow is `workflow_call` only. Never name the projects or packages that use these workflows in issues, pull requests, commits or docs.
+This repository runs only `ci.yml` (its checks), `release.yml` and its own `.github/workflows/datalogix.yml`, which calls the released `claude.yml@v2` and `claude-review.yml@v2` so `@claude`, the `claude` / `claude-plan` labels and the code review work on its issues and pull requests (see `docs/maintaining.md`); every other workflow is `workflow_call` only. Never name the projects or packages that use these workflows in issues, pull requests, commits or docs.
 
 ## Commands
 
