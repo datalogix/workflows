@@ -29,7 +29,9 @@ A separate `js` job runs, once and without PHP, the scripts of `package.json` an
 
 With `variants`, a `variant: <name>` job runs the tests once more per variant, on the newest combination, with packages required or removed first: see [Variants](#variants).
 
-A new push to a pull request cancels the previous run; runs on `main` always finish. The `all-checks` job passes only when every other job (the matrix, `lint`, `js` and the variants) passed or was skipped, so the required check does not depend on the matrix job names.
+With a `test:browser` script in `composer.json`, a `browser` job runs it once: see [Browser tests](#browser-tests).
+
+A new push to a pull request cancels the previous run; runs on `main` always finish. The `all-checks` job passes only when every other job (the matrix, `lint`, `js`, the variants and `browser`) passed or was skipped, so the required check does not depend on the matrix job names.
 
 ## Public API
 
@@ -53,6 +55,28 @@ jobs:
 ```
 
 Each variant is a job named `variant: <name>`, on the newest combination of the matrix (highest PHP and Laravel, `prefer-stable`, first OS). Before `composer update` it runs `composer remove` for each package of `remove` (from `require` or `require-dev`, wherever `composer.json` has it; one it does not have fails the job) and `composer require --dev` with the packages of `require`, which can carry a version constraint (`laravel/octane:^2.0`). `require` and `remove` are space-separated lists, and a variant needs at least one of them. The tests run with the same command as the matrix (`test-command`), always without coverage. The variants are part of `all-checks`, so a failing one blocks the pull request like the matrix; an empty list (the default) runs none.
+
+## Browser tests
+
+Tests that drive the package in a real browser (e.g. [Pest's browser plugin](https://pestphp.com/docs/browser-testing), which uses Playwright: a Livewire component with its Alpine code) need a browser the matrix does not install, so they run apart. The package keeps them out of its default test suite (e.g. a `Browser` test suite in `phpunit.xml`, excluded from the default one) and defines a `test:browser` script in `composer.json`:
+
+```json
+"scripts": {
+    "test": "@php vendor/bin/pest",
+    "test:browser": "@php vendor/bin/pest --testsuite=Browser"
+}
+```
+
+The `browser` job then runs, once, on the newest combination of the matrix (highest PHP and Laravel, `prefer-stable`, SQLite) on `ubuntu-latest`, without coverage:
+
+1. Sets up PHP and installs the dependencies as the matrix does.
+2. Installs Node and the dependencies of `package.json` with [`setup-js`](../../.github/actions/setup-js/action.yml), when there is one.
+3. When `package.json` requires `playwright` or `@playwright/test`, installs Chromium, Pest's default browser (`playwright install --with-deps chromium`, which adds a minute or two); a suite that runs on Firefox or WebKit installs them in its `test:browser` script. Pest's browser plugin needs the `playwright` npm package, so require it in `package.json`.
+4. Runs `composer test:browser`, with `CI=true`.
+
+Without the script, the job passes after the checkout, installing nothing. It is part of `all-checks`, so a failing browser test blocks the pull request. `browser: false` turns it off.
+
+A plugin that needs a newer PHP than the package supports (Pest's browser plugin needs PHP 8.4) can be installed by the script itself rather than `composer.json`, since the job runs on the highest PHP version of the matrix.
 
 ## Databases
 
@@ -123,5 +147,6 @@ A package that still supports Laravel 11 adds it back with `laravel: '["^11.0", 
 | `js`              | `true`                                                                 | Run the `typecheck` (or `types:check`, `type-check`), `lint` (or `check`) and `test` scripts of `package.json`, and [ESLint, Prettier and Stylelint](../lint.md#eslint-prettier-and-stylelint) when no script runs them, once, in the `js` job; see [What it does](#what-it-does) |
 | `typecheck` / `js-tests` | `true` | `false` skips the typecheck script (`typecheck`, `types:check` or `type-check`) or the `test` script of `package.json` in the `js` job, keeping the rest of the JavaScript checks |
 | `variants`        | `[]`                                                                   | Extra test runs on the newest combination, each with a `name` and the packages to `require` and/or `remove` first (JSON); see [Variants](#variants) |
+| `browser`         | `true`                                                                 | Run the `test:browser` script of `composer.json` once, in the `browser` job, when it is defined; see [Browser tests](#browser-tests) |
 
 Secret: `CODECOV_TOKEN` (optional).

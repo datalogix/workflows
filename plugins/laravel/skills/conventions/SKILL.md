@@ -28,6 +28,8 @@ Every deploy can be rolled back by redeploying the previous commit, which does n
 
 - Create or update automated tests **only** if the project already has real tests beyond Laravel's scaffold tests (`tests/Feature/ExampleTest.php`, `tests/Unit/ExampleTest.php`).
 - If the project only has those scaffold tests, do not create new tests.
+- Browser tests (e.g. Pest's browser plugin, `visit()`) live where the project already keeps them (`tests/Browser` by convention), in a test suite that the default `test` script excludes, and run through the `test:browser` script of `composer.json`, which CI runs. Add or update one only when the project already has browser tests and the change is in behavior that only a browser runs: JavaScript, Alpine or Livewire interactions on the page. Server-side behavior stays in feature and unit tests.
+- Run the browser tests related to the change through the `test:browser` script (read it to filter to your change as it runs them) only when Playwright's browsers are installed (`npx playwright --version` works and a browser launches); otherwise do not install them, and say in the pull request that CI runs them.
 
 ## Validation
 
