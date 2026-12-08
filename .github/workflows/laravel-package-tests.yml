@@ -104,6 +104,10 @@ on:
         type: string
         default: "[]"
         description: 'JSON list of extra test runs on the newest combination of the matrix, each with a name and the packages to require (require-dev) and/or remove first, space separated, e.g. [{"name": "octane", "require": "laravel/octane"}]; empty runs none'
+      browser:
+        type: boolean
+        default: true
+        description: Run the test:browser script of composer.json once, on the newest combination of the matrix, when it is defined, with Playwright's Chromium when package.json requires Playwright
     secrets:
       CODECOV_TOKEN:
         required: false
@@ -849,11 +853,100 @@ jobs:
 
           eval "$TEST_COMMAND"
 
+  # The tests in a real browser (e.g. Pest's browser plugin, which drives Playwright), apart from the test suite, which
+  # excludes them: once, on the newest combination of the matrix and SQLite, without coverage. Linux only, where
+  # Playwright installs the browsers' system dependencies
+  browser:
+    if: inputs.browser
+
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}-browser
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      # Before PHP and Node are installed, so a package without browser tests stops here
+      - name: Detect the browser tests
+        id: browser
+        shell: bash
+        env:
+          PHP: ${{ inputs.php }}
+          LARAVEL: ${{ inputs.laravel }}
+        run: |
+          if ! jq -e '.scripts["test:browser"]' composer.json >/dev/null 2>&1; then
+            echo "No test:browser script in composer.json, skipping"
+            exit 0
+          fi
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
+
+          # The newest combination, as the tests job collects coverage on (an empty Laravel axis gives no version)
+          newest='map(tostring) | max_by(gsub("[^0-9.]"; "") | split(".") | map(select(. != "") | tonumber))'
+          echo "php=$(jq -r "$newest" <<< "$PHP")" >> "$GITHUB_OUTPUT"
+          echo "laravel=$(jq -r "$newest" <<< "$LARAVEL")" >> "$GITHUB_OUTPUT"
+
+          if [ -f package.json ] && jq -e '(.dependencies // {}) + (.devDependencies // {}) | has("@playwright/test") or has("playwright")' package.json >/dev/null; then
+            echo "playwright=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup PHP
+        if: steps.browser.outputs.enabled
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ steps.browser.outputs.php }}
+          extensions: ${{ inputs.extensions }}
+          coverage: none
+
+      - name: Cache dependencies
+        if: steps.browser.outputs.enabled
+        uses: datalogix/workflows/.github/actions/composer-cache@v2
+        with:
+          key: composer-browser-${{ runner.os }}-php-${{ steps.browser.outputs.php }}-laravel-${{ steps.browser.outputs.laravel }}
+
+      - name: Install dependencies
+        if: steps.browser.outputs.enabled
+        shell: bash
+        env:
+          LARAVEL: ${{ steps.browser.outputs.laravel }}
+        run: |
+          if [ -n "$LARAVEL" ]; then
+            composer require "laravel/framework:$LARAVEL" --no-interaction --no-update
+          fi
+          composer update --prefer-stable --prefer-dist --no-interaction
+
+      - name: Setup JavaScript
+        if: steps.browser.outputs.enabled && hashFiles('package.json') != ''
+        uses: datalogix/workflows/.github/actions/setup-js@v2
+
+      # Chromium only, Pest's default browser: the others add minutes to every run, and a suite that runs on them
+      # installs them in its test:browser script
+      - name: Install Chromium for Playwright
+        if: steps.browser.outputs.playwright
+        shell: bash
+        run: npx --no-install playwright install --with-deps chromium
+
+      - name: Browser tests
+        if: steps.browser.outputs.enabled
+        shell: bash
+        env:
+          CI: "true"
+          # Composer stops scripts after 300 seconds by default
+          COMPOSER_PROCESS_TIMEOUT: 0
+        run: composer test:browser
+
   # Single status check for branch protection and merge queues, so it does not depend on the matrix job names
   all-checks:
     if: always()
 
-    needs: [tests, lint, js, variants]
+    needs: [tests, lint, js, variants, browser]
 
     runs-on: ubuntu-latest
 
@@ -867,6 +960,7 @@ jobs:
         run: |
           echo "Results: $RESULTS"
           for result in $RESULTS; do
-            # tests is skipped with test-command none, lint when it has nothing to run, js with js false, variants without any
+            # tests is skipped with test-command none, lint when it has nothing to run, js with js false, variants without
+            # any, browser with browser false
             [ "$result" = success ] || [ "$result" = skipped ] || exit 1
           done

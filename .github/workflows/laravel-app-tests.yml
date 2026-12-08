@@ -75,6 +75,10 @@ on:
         type: boolean
         default: true
         description: Run the test script of package.json when it is defined (the PHP tests are test-command)
+      browser:
+        type: boolean
+        default: true
+        description: Run the test:browser script of composer.json after the tests, against the built assets, when it is defined, with Playwright's Chromium when package.json requires Playwright
       timeout-minutes:
         type: number
         default: 30
@@ -426,6 +430,39 @@ jobs:
         env:
           RUN: ${{ steps.js.outputs.run }}
         run: $RUN test
+
+      # The tests in a real browser (e.g. Pest's browser plugin, which drives Playwright), apart from the test suite,
+      # which excludes them; in this job, so the required check covers them, against the assets setup-laravel built
+      - name: Detect the browser tests
+        id: browser
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && inputs.browser }}
+        shell: bash
+        run: |
+          if ! jq -e '.scripts["test:browser"]' composer.json >/dev/null 2>&1; then
+            echo "No test:browser script in composer.json, skipping"
+            exit 0
+          fi
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
+          if [ -f package.json ] && jq -e '(.dependencies // {}) + (.devDependencies // {}) | has("@playwright/test") or has("playwright")' package.json >/dev/null; then
+            echo "playwright=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Chromium only, Pest's default browser: the others add minutes to every run, and a suite that runs on them
+      # installs them in its test:browser script
+      - name: Install Chromium for Playwright
+        id: playwright
+        if: ${{ !cancelled() && steps.browser.outputs.playwright }}
+        shell: bash
+        run: npx --no-install playwright install --with-deps chromium
+
+      - name: Browser tests
+        if: ${{ !cancelled() && steps.browser.outputs.enabled && steps.playwright.outcome != 'failure' }}
+        shell: bash
+        env:
+          CI: "true"
+          # Composer stops scripts after 300 seconds by default
+          COMPOSER_PROCESS_TIMEOUT: 0
+        run: composer test:browser
 
       # On PRs only when composer.lock changes, so a new advisory does not block unrelated PRs;
       # scheduled runs catch advisories published after the dependencies were installed

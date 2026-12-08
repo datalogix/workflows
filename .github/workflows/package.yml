@@ -137,6 +137,10 @@ on:
         type: string
         default: "[]"
         description: 'laravel and php: JSON list of extra test runs on the newest combination of the matrix, each with a name and the packages to require (require-dev) and/or remove first, space separated, e.g. [{"name": "octane", "require": "laravel/octane"}]; empty runs none'
+      browser:
+        type: boolean
+        default: true
+        description: 'laravel and php: run the test:browser script of composer.json once, on the newest combination of the matrix, when it is defined, with Playwright''s Chromium when package.json requires Playwright'
       audit:
         type: boolean
         default: true
@@ -201,6 +205,7 @@ jobs:
       typecheck: ${{ inputs.typecheck }}
       js-tests: ${{ inputs.js-tests }}
       variants: ${{ inputs.variants }}
+      browser: ${{ inputs.browser }}
 
   js-tests:
     # Same name as the Laravel job: the required check is <calling job> / tests / all-checks for every stack

@@ -2,7 +2,7 @@
 
 The `tests` job of [`project`](../reference.md#project) calls `laravel-app-tests`, and its check `pipeline / tests / tests` is required by the [branch ruleset](../verification-layers.md#branch-ruleset).
 
-`project` passes `pint`, `phpstan`, `lint-command`, `test-command`, `min-coverage`, `database`, `database-version` and the [audits](#dependency-audits) to [`laravel-app-tests`](#inputs), but not `timeout-minutes`: the tests job stops after 30 minutes.
+`project` passes `pint`, `phpstan`, `lint-command`, `test-command`, `min-coverage`, `database`, `database-version`, the [audits](#dependency-audits) and `e2e` (as `browser`) to [`laravel-app-tests`](#inputs), but not `timeout-minutes`: the tests job stops after 30 minutes.
 
 ## Dependency audits
 
@@ -78,6 +78,7 @@ The tests job runs the project's own scripts when they are defined, so CI, your 
 | `typecheck` (or `types:check`, `type-check`) | `package.json` | `npm run typecheck` | skipped |
 | `lint` (or `check`, as in the starter kits) | `package.json` | `npm run lint` | [ESLint](../lint.md#eslint-prettier-and-stylelint) when `package.json` declares `eslint` and an ESLint config exists, otherwise skipped |
 | `test` | `package.json` | `npm run test` | skipped |
+| `test:browser` | `composer.json` | `composer test:browser`, after the other tests | skipped (see [Browser tests](#browser-tests)) |
 
 For example:
 
@@ -111,6 +112,18 @@ For example:
 - Pint, PHPStan and Rector stay in the workflow (Pint checks only the files changed by the pull request, or by the merge queue group, and every file on other events), so CI does not run `composer lint` or similar scripts unless `lint-command` names them.
 - Pint also checks Blade views (`--blade`) when `package.json` declares `prettier-plugin-blade` and Pint is 1.30+: Pint formats them with Prettier from `node_modules`, so the project needs `prettier`, `prettier-plugin-blade` and `prettier-plugin-tailwindcss` in its `devDependencies` (Pint names the versions it needs).
 
+## Browser tests
+
+Tests that drive the app in a real browser (e.g. [Pest's browser plugin](https://pestphp.com/docs/browser-testing), which uses Playwright) run apart from the test suite, which excludes them (e.g. a `Browser` test suite in `phpunit.xml`, out of the default one), through a `test:browser` script in `composer.json`:
+
+```json
+"scripts": {
+    "test:browser": "@php vendor/bin/pest --testsuite=Browser"
+}
+```
+
+With the script, the tests job runs it after the other tests, in the same job (so the required check covers it), against the assets [`setup-laravel`](../../.github/actions/setup-laravel/action.yml) built and the database of the tests, with `CI=true`. When `package.json` requires `playwright` or `@playwright/test`, Chromium, Pest's default browser, is installed first (`playwright install --with-deps chromium`, which adds a minute or two; a suite that runs on Firefox or WebKit installs them in its `test:browser` script); Pest's browser plugin needs the `playwright` npm package. In `project`, `e2e: false` turns it off (`browser: false` in `laravel-app-tests`), as it turns off the end-to-end tests of a [JavaScript app](../js/app-tests.md).
+
 ## Inputs
 
 | Input             | Default            | Description                                                                               |
@@ -129,6 +142,7 @@ For example:
 | `min-coverage`    | `0`                | Minimum coverage of the test suite, with `pcov`; the coverage is shown either way, and `0` never fails. See [Minimum coverage](../coverage.md) |
 | `js`              | `true`             | Run the `typecheck` (or `types:check`, `type-check`), `lint` (or `check`) and `test` scripts of `package.json`, and [ESLint, Prettier and Stylelint](../lint.md#eslint-prettier-and-stylelint) when no script runs them |
 | `typecheck` / `js-tests` | `true` | `false` skips the typecheck script (`typecheck`, `types:check` or `type-check`) or the `test` script of `package.json`, keeping the rest of the JavaScript checks |
+| `browser`         | `true`             | Run the `test:browser` script of `composer.json` after the tests, when it is defined; see [Browser tests](#browser-tests). `project` passes its `e2e` input |
 | `database`        | `none`             | Database of the tests: `postgres`, `mysql` or `mariadb` starts that server; `none` (or `sqlite`) is SQLite, and for a Symfony app the database of `.env.test`. See [Test database](#test-database) and, for Symfony, [its Test database](../php/app-tests.md#test-database) |
 | `database-version` | empty | Server version of `database` (digits and dots, e.g. `16`); empty is PostgreSQL 17, MySQL 8.4 or MariaDB 11.4. See [Server version](#server-version) |
 | `timeout-minutes` | `30`               | Job timeout                                                                               |

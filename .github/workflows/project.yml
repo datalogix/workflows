@@ -160,7 +160,7 @@ on:
       e2e:
         type: boolean
         default: true
-        description: Run the test:e2e script of package.json after the build, when it has one (js apps)
+        description: Run the tests in a browser when they are defined, after the build; js apps run the test:e2e script of package.json, Laravel and PHP apps the test:browser script of composer.json, with Playwright's Chromium when package.json requires Playwright
       audit:
         type: boolean
         default: true
@@ -313,6 +313,7 @@ jobs:
       js: ${{ inputs.js }}
       typecheck: ${{ inputs.typecheck }}
       js-tests: ${{ inputs.js-tests }}
+      browser: ${{ inputs.e2e }}
       database: ${{ inputs.database }}
       database-version: ${{ inputs.database-version }}
       audit: ${{ inputs.audit }}
