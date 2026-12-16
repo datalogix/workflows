@@ -10,6 +10,7 @@ export const BOOLEAN = [
   'typecheck',
   'js-tests',
   'api-check',
+  'drafts',
   'release',
   'solo',
   'yes',
@@ -139,6 +140,7 @@ Options (each one skips its question in setup)
   --typecheck / --no-typecheck  Run the typecheck script of package.json
   --js-tests / --no-js-tests  Laravel and PHP: run the test script of package.json
   --api-check / --no-api-check  Packages: check the public API on pull requests (js: what the library publishes)
+  --drafts / --no-drafts      Packages: run the tests on draft pull requests (--no-drafts: once marked ready for review)
   --release / --no-release    Packages: release new versions from the commits (release pull request, tag, GitHub release, npm)
   --database <server>         Database of the tests: Laravel sqlite, postgres, mysql or mariadb; Symfony none (.env.test),
                               postgres, mysql or mariadb; Laravel packages: sqlite,postgres,mysql,mariadb separated by

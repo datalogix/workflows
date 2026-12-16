@@ -16,6 +16,7 @@ import {
   templateBase,
   upToPipeline,
   withInputs,
+  withoutEvents,
   withoutJob,
 } from '../../lib/workflow-file.js';
 
@@ -47,6 +48,30 @@ export const FIX_CI = 'fix-ci';
 // Claude fixing the security findings of its own pull requests: off in package-claude.yml, so only written when on,
 // with claude
 export const FIX_SECURITY = 'fix-security';
+
+// The events of examples/package-claude.yml that run each layer, beyond pull_request, which every layer and the tests
+// share: the file keeps those of the layers that are on
+export const LAYER_EVENTS = {
+  claude: ['issues', 'issue_comment', 'pull_request_review_comment', 'pull_request_review'],
+  review: [],
+  securityReview: [],
+  riskGate: ['pull_request_review'],
+};
+
+/** The events of examples/package-claude.yml that no layer of the answers needs. */
+const unusedEvents = (a) => {
+  const used = new Set(
+    Object.entries(LAYER_EVENTS).flatMap(([answer, events]) => (a?.[answer] === true ? events : [])),
+  );
+  return [...new Set(Object.values(LAYER_EVENTS).flat())].filter((event) => !used.has(event));
+};
+
+// GitHub's default types of pull_request, and the one a draft marked ready for review sends
+const READY_TYPES = '    types: [opened, synchronize, reopened, ready_for_review]';
+
+/** The template with ready_for_review among the types of its pull_request event, when it lists none. */
+const withReadyForReview = (template) =>
+  template.replace(/^( {2}pull_request:[ \t]*\n)(?! {4}types:)/m, `$1${READY_TYPES}\n`);
 
 /** Whether the answers turn on any Claude layer. */
 export const claudeOn = (a) => CLAUDE_LAYERS.some((answer) => a?.[answer] === true);
@@ -80,6 +105,7 @@ export function packageAnswers(inputs, claudeInputs = {}) {
     language: scalar(claudeInputs.language) || DEFAULT_LANGUAGE,
     extraInstructions: scalar(claudeInputs['extra-instructions']),
     apiCheck: scalar(inputs['api-check'])?.toLowerCase() === 'true',
+    drafts: flagOf(inputs.drafts),
     js: flagOf(inputs.js),
     typecheck: flagOf(inputs.typecheck),
     jsTests: flagOf(inputs['js-tests']),
@@ -110,10 +136,14 @@ export function workflowAnswers(inputs, workflow = '') {
   return { ...packageAnswers(inputs, claudeInputs), language, release: hasJob(workflow, RELEASE_JOB) };
 }
 
-/** The example package workflow up to its inputs: examples/package-claude.yml with a layer on, else package.yml. */
-export async function packageTemplate(branch, withLayers = false) {
+/**
+ * The example package workflow up to its inputs: examples/package-claude.yml with a layer on, with only the events of
+ * the layers that are on (all of them when `layers` is not given), else package.yml.
+ */
+export async function packageTemplate(branch, withLayers = false, layers = null) {
   if (!withLayers) return templateBase(branch, null, 'package.yml');
-  return upToPipeline(await templateBase(branch, null, 'package-claude.yml'));
+  const base = upToPipeline(await templateBase(branch, null, 'package-claude.yml'));
+  return layers ? withoutEvents(base, unusedEvents(layers)) : base;
 }
 
 /** A job of an example up to its with: line, which setup writes after. */
@@ -197,6 +227,8 @@ export async function renderPackageWorkflow(existing = '', branch = 'main', answ
   // Off is package.yml's default: written only when on, managed once the question was answered
   const apiCheck = answers.apiCheck === undefined ? [] : ['api-check'];
   // On is package.yml's default: written only when off, managed once the question was answered
+  const drafts = answers.drafts === undefined ? [] : ['drafts'];
+  // On is package.yml's default: written only when off, managed once the question was answered
   const js = [
     ...(answers.js === undefined ? [] : ['js']),
     ...(answers.typecheck === undefined ? [] : ['typecheck']),
@@ -204,11 +236,12 @@ export async function renderPackageWorkflow(existing = '', branch = 'main', answ
   ];
   // The databases of the tests (Laravel), managed once the question was answered
   const database = answers.databases === undefined ? [] : ['database'];
-  const managed = [...(answers.stack ? ['stack'] : []), ...apiCheck, ...js, ...database, ...TOOL_INPUTS];
+  const managed = [...(answers.stack ? ['stack'] : []), ...apiCheck, ...drafts, ...js, ...database, ...TOOL_INPUTS];
   const kept = Object.entries(current).filter(([key]) => !managed.includes(key));
   const inputs = [
     ...Object.entries(stack),
     ...(answers.apiCheck === true ? [['api-check', 'true']] : []),
+    ...(answers.drafts === false ? [['drafts', 'false']] : []),
     ...(answers.js === false ? [['js', 'false']] : []),
     ...(answers.typecheck === false ? [['typecheck', 'false']] : []),
     ...(answers.jsTests === false ? [['js-tests', 'false']] : []),
@@ -235,8 +268,13 @@ export async function renderPackageWorkflow(existing = '', branch = 'main', answ
       ? (jobText(lf(existing), RELEASE_JOB) ?? '')
       : await releaseJob(answers, existing);
   const after = withoutJob(withoutJob(afterInputs(existing), CLAUDE_JOB), RELEASE_JOB);
+  // The events of the layers: as answered, else as the existing claude job turns them on
+  const layers = answered ? answers : packageAnswers({}, parseInputs(existing, CLAUDE_JOB));
+  // Tests that skip drafts run when one is marked ready for review: package.yml's pull_request event lists no types
+  const skipsDrafts = (answers.drafts ?? flagOf(current.drafts)) === false;
+  const template = await packageTemplate(branch, withLayers, layers);
   return withInputs(
-    await packageTemplate(branch, withLayers),
+    skipsDrafts ? withReadyForReview(template) : template,
     inputs,
     [job, release, after].filter(Boolean).join('\n\n'),
   );

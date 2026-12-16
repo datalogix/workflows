@@ -24,6 +24,7 @@ Passed to `package` with `stack: js`:
 | `typecheck` | `true` | Run the typecheck script (`typecheck`, `types:check` or `type-check`); `false` skips only it |
 | `lint-command` | empty | Extra lint command after the `build` script, e.g. `composer install --no-interaction && composer lint` for PHP tooling; to check the published package, turn on `api-check` instead |
 | `api-check` / `publint-version` / `attw-version` | `false` / empty / empty | Check what the library publishes (see [Published package](#published-package)); the npm versions of `publint` and `@arethetypeswrong/cli`, the latest when empty |
+| `drafts` | `true` | `false`: a draft pull request runs nothing, and the tests run once it is marked ready for review (setup asks; `--no-drafts`) |
 | `audit` / `node-audit` | `true` | Audit the dependencies (high and critical advisories) on pull requests that change the lockfile and on scheduled and manual runs; `false` turns it off. See [Ignoring one advisory](../laravel/app-tests.md#ignoring-one-advisory) |
 | `timeout-minutes` | `30` | Timeout of each job |
 | `tests` | `true` | `false` turns the layer off, and its required check with it: run `protect` again |

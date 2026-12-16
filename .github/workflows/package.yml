@@ -21,6 +21,10 @@ on:
         type: boolean
         default: true
         description: Run the test suite across the matrix and the lint checks (laravel-package-tests, without the Laravel axis for php, with the package.json scripts, or node-package-tests for js)
+      drafts:
+        type: boolean
+        default: true
+        description: Run the tests on draft pull requests; false runs them once the pull request is marked ready for review, which needs ready_for_review among the types of the workflow file's pull_request event
 
       # Passed to laravel-package-tests (and os, test-command, min-coverage, lint-command and timeout-minutes to
       # node-package-tests), with the same defaults
@@ -173,7 +177,7 @@ jobs:
   # Laravel and PHP packages share laravel-package-tests: php runs it with an empty Laravel axis ('[""]'), so no
   # framework is installed
   tests:
-    if: contains(fromJSON('["laravel", "php"]'), inputs.stack) && inputs.tests && contains(fromJSON('["push", "pull_request", "merge_group", "schedule", "workflow_dispatch"]'), github.event_name)
+    if: contains(fromJSON('["laravel", "php"]'), inputs.stack) && inputs.tests && contains(fromJSON('["push", "pull_request", "merge_group", "schedule", "workflow_dispatch"]'), github.event_name) && (inputs.drafts || !github.event.pull_request.draft)
     permissions:
       contents: read
     uses: datalogix/workflows/.github/workflows/laravel-package-tests.yml@v2
@@ -210,7 +214,7 @@ jobs:
   js-tests:
     # Same name as the Laravel job: the required check is <calling job> / tests / all-checks for every stack
     name: tests
-    if: inputs.stack == 'js' && inputs.tests && contains(fromJSON('["push", "pull_request", "merge_group", "schedule", "workflow_dispatch"]'), github.event_name)
+    if: inputs.stack == 'js' && inputs.tests && contains(fromJSON('["push", "pull_request", "merge_group", "schedule", "workflow_dispatch"]'), github.event_name) && (inputs.drafts || !github.event.pull_request.draft)
     permissions:
       contents: read
     uses: datalogix/workflows/.github/workflows/node-package-tests.yml@v2
