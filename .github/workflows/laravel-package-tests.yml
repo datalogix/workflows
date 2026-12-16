@@ -31,6 +31,10 @@ on:
         type: string
         default: '["sqlite"]'
         description: 'Databases of the matrix, a JSON list of sqlite, postgres, mysql and mariadb (e.g. ["sqlite", "mysql", "postgres"]); each server runs as a service of its own jobs (postgres 17, mysql 8.4, mariadb 11.4), and its connection reaches the tests as DB_CONNECTION, DB_HOST, DB_PORT, DB_DATABASE, DB_USERNAME and DB_PASSWORD; sqlite sets none of them, so the package keeps its own connection'
+      database-on:
+        type: string
+        default: matrix
+        description: 'Where the databases after the first run: matrix (every combination) or newest (only the newest combination of the matrix: highest PHP and Laravel, prefer-stable, the first Linux runner); the first database always runs on every combination'
       extensions:
         type: string
         default: dom, curl, libxml, mbstring, zip, pcntl, pdo, sqlite, pdo_sqlite, gd
@@ -117,7 +121,8 @@ jobs:
   # The exclusions as the matrix takes them. An entry's Laravel version stands for its major, so it also matches the
   # matrix's other versions of that major (the default's ^13.0 matches a laravel input of ^13.40): GitHub only removes
   # combinations whose values are the same text. With database servers, which run as services that only Linux runners
-  # have, the combinations of a server with a Windows or macOS runner are added
+  # have, the combinations of a server with a Windows or macOS runner are added, and with database-on newest those that
+  # keep the databases after the first one on the newest combination only
   matrix:
     if: inputs.test-command != 'none'
 
@@ -137,9 +142,17 @@ jobs:
         env:
           OS: ${{ inputs.os }}
           LARAVEL: ${{ inputs.laravel }}
+          PHP: ${{ inputs.php }}
+          STABILITY: ${{ inputs.stability }}
           DATABASE: ${{ inputs.database }}
+          DATABASE_ON: ${{ inputs.database-on }}
           EXCLUDE: ${{ inputs.exclude }}
         run: |
+          if [ "$DATABASE_ON" != matrix ] && [ "$DATABASE_ON" != newest ]; then
+            echo "::error::database-on must be matrix or newest"
+            exit 1
+          fi
+
           # An entry whose Laravel major no version of the matrix has stays as it is (it removes nothing)
           if ! exclude=$(jq -c --argjson laravel "$LARAVEL" '
               def major: tostring | [scan("[0-9]+")] | first;
@@ -170,6 +183,23 @@ jobs:
               $exclude + [.runners[] as $runner | .servers[] | {os: $runner, database: .}]' <<< "$servers")
             if [ "$(jq '.runners | length' <<< "$servers")" -gt 0 ] && [ "$(jq '.servers | length' <<< "$servers")" -gt 0 ]; then
               echo "::notice::$(jq -r '"\(.servers | join(", ")) run only on Linux runners: not on \(.runners | join(", "))"' <<< "$servers")"
+            fi
+
+            # Each database after the first leaves every combination but the newest: one entry per value of an axis
+            # that is not the newest one (a combination matches an entry when it has all of the entry's values)
+            if [ "$DATABASE_ON" = newest ]; then
+              exclude=$(jq -c --argjson exclude "$exclude" --argjson os "$OS" --argjson php "$PHP" --argjson laravel "$LARAVEL" --argjson stability "$STABILITY" '
+                def version: tostring | gsub("[^0-9.]"; "") | split(".") | map(select(. != "") | tonumber);
+                ($php | max_by(version) | tostring) as $newest_php
+                | ($laravel | max_by(version) | tostring) as $newest_laravel
+                | ($stability | if index("prefer-stable") then "prefer-stable" else last end) as $newest_stability
+                | ([$os[] | select(test("^(windows|macos)"; "i") | not)] + $os | first) as $newest_os
+                | $exclude + [.[1:][] as $database
+                    | ($php[] | select(tostring != $newest_php) | {database: $database, php: .}),
+                      ($laravel[] | select(tostring != $newest_laravel) | {database: $database, laravel: .}),
+                      ($stability[] | select(. != $newest_stability) | {database: $database, stability: .}),
+                      ($os[] | select(. != $newest_os) | {database: $database, os: .})]
+                | unique' <<< "$DATABASE")
             fi
           fi
           echo "exclude=$exclude" >> "$GITHUB_OUTPUT"
