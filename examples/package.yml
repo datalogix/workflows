@@ -1,23 +1,41 @@
 name: datalogix
 
 # The only workflow file a package needs, as .github/workflows/datalogix.yml. Every event below is handled by
-# datalogix/workflows; jobs that do not apply to an event are skipped. With the Claude layers or the risk gate, the
-# file is examples/package-claude.yml instead (setup writes it).
+# datalogix/workflows; jobs that do not apply to an event are skipped. Setup writes only the events of the layers that
+# are on: issues, issue_comment and pull_request_review_comment for claude, pull_request_review for claude and the risk
+# gate.
 on:
+  issues:
+    types: [assigned, labeled]
+  issue_comment:
+    types: [created]
+  pull_request_review_comment:
+    types: [created]
+  pull_request_review:
+    types: [submitted, dismissed]
+  # ready_for_review: a draft is reviewed (and, with drafts: false, tested) once it is marked ready
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
-  pull_request:
   # Required when the repository uses a merge queue
   merge_group:
   workflow_dispatch:
 
+# GitHub checks the permissions of every job of package.yml, even of a layer that is off; each job asks only for its
+# own, and the tests keep contents: read
 permissions:
-  contents: read
+  contents: write
+  pull-requests: write
+  issues: write
+  actions: read
+  id-token: write
 
 jobs:
   pipeline:
     uses: datalogix/workflows/.github/workflows/package.yml@v2
-    # Only CODECOV_TOKEN is used, for coverage reports
+    # CODECOV_TOKEN (coverage), CLAUDE_CODE_OAUTH_TOKEN (Claude layers), RELEASE_APP_CLIENT_ID and
+    # RELEASE_APP_PRIVATE_KEY (releases) and, for js, NPM_TOKEN when npm's trusted publishing is not set up
     secrets: inherit
     # All inputs are optional:
     # with:
@@ -28,3 +46,9 @@ jobs:
     #   min-coverage: 90   # 100 by default; 0 turns the coverage check off
     #   api-check: true    # fail on pull requests that break the public API (js: check what is published)
     #   variants: '[{"name": "octane", "require": "laravel/octane"}]'   # laravel and php: the tests again with optional packages
+    #   claude: true            # @claude, issues labeled claude or claude-plan, and fixes of Claude's failed tests
+    #   review: true            # Claude's code review
+    #   security-review: true   # required check pipeline / security / security
+    #   risk-gate: true         # required check pipeline / gate / gate
+    #   release: true           # release pull request, tag, GitHub release and npm
+    #   language: en            # what is written for the team; pt-BR by default

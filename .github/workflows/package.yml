@@ -1,14 +1,16 @@
 name: package
 
 # Every workflow a Laravel package, a PHP package or a JavaScript library needs, behind a single file in the package
-# (examples/package.yml). New layers are added here, so packages get them without changing their file.
+# (examples/package.yml). Each job decides from the event and its input whether it applies, as in project.yml: the
+# tests, the Claude layers and the risk gate (off by default) and the releases (off by default).
 #
-# Required checks (branch ruleset): <calling job> / tests / all-checks. The tests job of each stack is named tests, so
-# the check is the same; the one of the other stack is skipped in the caller, so it never reports that check.
+# Required checks (branch ruleset): <calling job> / tests / tests, <calling job> / security / security with the security
+# review, <calling job> / gate / gate with the risk gate. The tests job of each stack is named tests, so the check is the
+# same; the one of the other stack is skipped in the caller, so it never reports that check.
 #
-# Only jobs that need contents: read belong here: GitHub checks the permissions of every called workflow when the run
-# starts, even of a job that would be skipped, and a package file grants this workflow only contents: read. The Claude
-# layers and the risk gate, which need more, are package-claude.yml, called by a job of their own in the package's file.
+# GitHub checks the permissions of every called workflow when the run starts, even of a job that would be skipped, so
+# the package's file grants what the Claude layers and the releases need; each job below asks only for its own, and the
+# tests keep contents: read.
 
 on:
   workflow_call:
@@ -162,8 +164,120 @@ on:
         type: boolean
         default: true
         description: Run the Node audit (with audit on); false turns off only this audit
+
+      # Claude and the risk gate, all off by default
+      claude:
+        type: boolean
+        default: false
+        description: Let Claude answer @claude on issues and pull requests, implement issues labeled claude, plan issues labeled claude-plan, and (with fix-ci) fix failed tests on its own pull requests
+      fix-ci:
+        type: boolean
+        default: true
+        description: With claude, let Claude fix failed tests on its own pull requests; false keeps the rest of claude
+      review:
+        type: boolean
+        default: false
+        description: Claude reviews each pull request once (opened, reopened or ready for review)
+      security-review:
+        type: boolean
+        default: false
+        description: Claude reviews the security of each pull request and fails the check on findings of security-fail-on or higher (required check <calling job> / security / security)
+      risk-gate:
+        type: boolean
+        default: false
+        description: Label pull requests by risk and require human approvals according to it (required check <calling job> / gate / gate)
+      update-stacked:
+        type: boolean
+        default: false
+        description: On a push to a pull request, merge its branch into the open pull requests based on it (a regular merge, never a force push) and comment on one that conflicts; needs the release GitHub App (RELEASE_APP_CLIENT_ID and RELEASE_APP_PRIVATE_KEY)
+      model:
+        type: string
+        default: opus
+        description: Model for replies, implementation and reviews
+      plan-model:
+        type: string
+        default: best
+        description: Model for plans
+      fix-ci-model:
+        type: string
+        default: sonnet
+        description: Model for CI fixes
+      extra-instructions:
+        type: string
+        default: ""
+        description: Extra instructions for this package, given to every Claude workflow (no double quotes)
+      code-review-ref:
+        type: string
+        default: ""
+        description: Commit, tag or branch of anthropics/claude-code for the code-review plugin of the review; empty uses the latest
+      review-max-turns:
+        type: number
+        default: 80
+        description: Maximum turns of Claude's review; a review that reaches it fails and says so on the pull request
+      language:
+        type: string
+        default: pt-BR
+        description: Language of what is written for the team (issues, pull requests, comments, commits; no double quotes). Claude writes in any language; the fixed texts exist in pt-BR and en, and other languages get pt-BR
+      security-fail-on:
+        type: string
+        default: high
+        description: Lowest security finding severity that fails the check (high, medium, low or none)
+      security-keep-findings:
+        type: boolean
+        default: true
+        description: Keep the security findings in the review comment, numbered, until a later review finds them resolved; false rewrites the comment with each review
+      fix-security:
+        type: boolean
+        default: false
+        description: Let Claude fix the open security findings of its own pull requests (claude/ branches), with a regression test, up to 2 fix commits per pull request; needs the security review with keep-findings
+      fix-security-on:
+        type: string
+        default: high
+        description: Lowest severity of an open security finding that fix-security fixes (high, medium or low)
+      approvals-medium:
+        type: number
+        default: 1
+        description: Human approvals a medium-risk pull request needs of its current changes
+      approvals-high:
+        type: number
+        default: 1
+        description: Human approvals a high-risk pull request needs of its current changes
+      security-approval-on:
+        type: string
+        default: none
+        description: Lowest severity of an open security finding (none, high, medium or low) that makes the risk gate require an approval by someone other than the author, even with count-author; the security check itself does not fail
+      count-author:
+        type: boolean
+        default: false
+        description: Count a human pull request author with write access as one approval (for solo maintainers)
+      warn-edited-migrations:
+        type: boolean
+        default: true
+        description: The risk gate marks a pull request that changes or removes a migration already on the base branch as high risk, with a warning on the file
+      extra-high-risk-paths:
+        type: string
+        default: ""
+        description: More patterns (one per line, * also matches /) that make a pull request high risk, added to the package defaults of the stack
+
+      # Releases
+      release:
+        type: boolean
+        default: false
+        description: On pushes to the default branch whose tests passed, open or update the release pull request (branch datalogix/release) with the next version and its changelog; the push that merges it tags the merge commit and creates the GitHub release, and for js publishes to npm (package-release.yml)
     secrets:
+      # Coverage reports
       CODECOV_TOKEN:
+        required: false
+      # The Claude layers; the risk gate needs none
+      CLAUDE_CODE_OAUTH_TOKEN:
+        required: false
+      # The release GitHub App, so the release pull request runs its checks
+      RELEASE_APP_CLIENT_ID:
+        required: false
+      RELEASE_APP_PRIVATE_KEY:
+        required: false
+      # js releases, when npm's trusted publishing is not set up
+      NPM_TOKEN:
         required: false
 
 jobs:
@@ -223,7 +337,7 @@ jobs:
       browser: ${{ inputs.browser }}
 
   js-tests:
-    # Same name as the Laravel job: the required check is <calling job> / tests / all-checks for every stack
+    # Same name as the Laravel job: the required check is <calling job> / tests / tests for every stack
     name: tests
     if: inputs.stack == 'js' && inputs.tests && contains(fromJSON('["push", "pull_request", "merge_group", "schedule", "workflow_dispatch"]'), github.event_name) && (inputs.drafts || !github.event.pull_request.draft)
     permissions:
@@ -245,3 +359,149 @@ jobs:
       audit: ${{ inputs.audit }}
       node-audit: ${{ inputs.node-audit }}
       timeout-minutes: ${{ inputs.timeout-minutes }}
+
+  # The Claude jobs that write or review code get the package rule (keep the public API compatible) in front of
+  # extra-instructions, without double quotes, as it ends up in --append-system-prompt
+  claude:
+    if: contains(fromJSON('["laravel", "php", "js"]'), inputs.stack) && inputs.claude && contains(fromJSON('["issues", "issue_comment", "pull_request_review_comment", "pull_request_review"]'), github.event_name)
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      actions: read
+      id-token: write
+    uses: datalogix/workflows/.github/workflows/claude.yml@v2
+    secrets: inherit
+    with:
+      stack: ${{ inputs.stack == 'js' && 'js' || inputs.stack == 'php' && 'php' || 'laravel' }}
+      model: ${{ inputs.model }}
+      plan-model: ${{ inputs.plan-model }}
+      extra-instructions: This repository is a published package, whose public API (public classes, methods, functions, config keys and exports) is used by apps you cannot see. Report, or in your own changes avoid, any change that breaks it (removed or renamed, a changed signature, return type or default behavior) unless the issue or pull request asks for a major version; prefer deprecating and adding. ${{ inputs.extra-instructions }}
+      language: ${{ inputs.language }}
+
+  # Once per pull request (opened, reopened or ready for review), not on every push: ask @claude for another review.
+  # Not on the release pull request of package-release.yml, which only changes the changelog and the version
+  review:
+    if: contains(fromJSON('["laravel", "php", "js"]'), inputs.stack) && inputs.review && github.event_name == 'pull_request' && github.event.action != 'synchronize' && github.head_ref != 'datalogix/release'
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: write
+      id-token: write
+    uses: datalogix/workflows/.github/workflows/claude-review.yml@v2
+    secrets: inherit
+    with:
+      stack: ${{ inputs.stack == 'js' && 'js' || inputs.stack == 'php' && 'php' || 'laravel' }}
+      model: ${{ inputs.model }}
+      extra-instructions: This repository is a published package, whose public API (public classes, methods, functions, config keys and exports) is used by apps you cannot see. Report, or in your own changes avoid, any change that breaks it (removed or renamed, a changed signature, return type or default behavior) unless the issue or pull request asks for a major version; prefer deprecating and adding. ${{ inputs.extra-instructions }}
+      language: ${{ inputs.language }}
+      code-review-ref: ${{ inputs.code-review-ref }}
+      max-turns: ${{ inputs.review-max-turns }}
+
+  # Pull requests from forks are skipped inside claude-security-review: the check passes without a review
+  security:
+    if: contains(fromJSON('["laravel", "php", "js"]'), inputs.stack) && inputs.security-review && (github.event_name == 'pull_request' || github.event_name == 'merge_group')
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+      id-token: write
+    uses: datalogix/workflows/.github/workflows/claude-security-review.yml@v2
+    secrets: inherit
+    with:
+      stack: ${{ inputs.stack == 'js' && 'js' || inputs.stack == 'php' && 'php' || 'laravel' }}
+      model: ${{ inputs.model }}
+      fail-on: ${{ inputs.security-fail-on }}
+      keep-findings: ${{ inputs.security-keep-findings }}
+      fix-security: ${{ inputs.claude && inputs.fix-security }}
+      fix-security-on: ${{ inputs.fix-security-on }}
+      claude-mentions: ${{ inputs.claude }}
+      extra-instructions: ${{ inputs.extra-instructions }}
+      language: ${{ inputs.language }}
+
+  # The patterns of a package of the stack (kind package)
+  # After the security review, whose comment it reads for security-approval-on; also when the review is off, skipped or
+  # failed (!cancelled())
+  gate:
+    needs: [security]
+    if: ${{ !cancelled() && contains(fromJSON('["laravel", "php", "js"]'), inputs.stack) && inputs.risk-gate && contains(fromJSON('["pull_request", "pull_request_review", "merge_group"]'), github.event_name) }}
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    uses: datalogix/workflows/.github/workflows/risk-gate.yml@v2
+    with:
+      stack: ${{ inputs.stack == 'js' && 'js' || inputs.stack == 'php' && 'php' || 'laravel' }}
+      kind: package
+      approvals-medium: ${{ inputs.approvals-medium }}
+      approvals-high: ${{ inputs.approvals-high }}
+      count-author: ${{ inputs.count-author }}
+      security-approval-on: ${{ inputs.security-approval-on }}
+      extra-high-risk-paths: ${{ inputs.extra-high-risk-paths }}
+      warn-edited-migrations: ${{ inputs.warn-edited-migrations }}
+      language: ${{ inputs.language }}
+
+  # Stacked pull requests: a push to one is merged into those based on it
+  stacked:
+    if: contains(fromJSON('["laravel", "php", "js"]'), inputs.stack) && inputs.update-stacked && github.event_name == 'pull_request' && github.event.action == 'synchronize'
+    permissions:
+      contents: read
+    uses: datalogix/workflows/.github/workflows/update-stacked.yml@v2
+    secrets: inherit
+    with:
+      language: ${{ inputs.language }}
+
+  # With claude: Claude's own pull requests (claude/ branches) only exist when it implements issues. After the tests of
+  # the stack, the other one skipped; Claude gets one PHP or Node version, not the matrix
+  fix-ci:
+    needs: [tests, js-tests]
+    if: ${{ !cancelled() && contains(fromJSON('["laravel", "php", "js"]'), inputs.stack) && inputs.claude && inputs.fix-ci && github.event_name == 'pull_request' && (needs.tests.result == 'failure' || needs.js-tests.result == 'failure') }}
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      actions: read
+      id-token: write
+    uses: datalogix/workflows/.github/workflows/claude-fix-ci.yml@v2
+    secrets: inherit
+    with:
+      stack: ${{ inputs.stack == 'js' && 'js' || inputs.stack == 'php' && 'php' || 'laravel' }}
+      model: ${{ inputs.fix-ci-model }}
+      extra-instructions: This repository is a published package, whose public API (public classes, methods, functions, config keys and exports) is used by apps you cannot see. Report, or in your own changes avoid, any change that breaks it (removed or renamed, a changed signature, return type or default behavior) unless the issue or pull request asks for a major version; prefer deprecating and adding. ${{ inputs.extra-instructions }}
+      language: ${{ inputs.language }}
+
+  # After the security review, whose comment keeps the findings it fixes; only Claude's own pull requests
+  fix-security:
+    needs: [security]
+    if: ${{ !cancelled() && contains(fromJSON('["laravel", "php", "js"]'), inputs.stack) && inputs.claude && inputs.fix-security && github.event_name == 'pull_request' && contains(fromJSON('["success", "failure"]'), needs.security.result) }}
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      id-token: write
+    uses: datalogix/workflows/.github/workflows/claude-fix-security.yml@v2
+    secrets: inherit
+    with:
+      stack: ${{ inputs.stack == 'js' && 'js' || inputs.stack == 'php' && 'php' || 'laravel' }}
+      model: ${{ inputs.model }}
+      fix-on: ${{ inputs.fix-security-on }}
+      extra-instructions: This repository is a published package, whose public API (public classes, methods, functions, config keys and exports) is used by apps you cannot see. Report, or in your own changes avoid, any change that breaks it (removed or renamed, a changed signature, return type or default behavior) unless the issue or pull request asks for a major version; prefer deprecating and adding. ${{ inputs.extra-instructions }}
+      language: ${{ inputs.language }}
+
+  # On pushes, after the tests of the stack passed (or with the tests off): the release pull request is rebuilt, and the
+  # push that merges it is released
+  release:
+    needs: [tests, js-tests]
+    if: |
+      !cancelled() && contains(fromJSON('["laravel", "php", "js"]'), inputs.stack) && inputs.release && github.event_name == 'push' &&
+      (needs.tests.result == 'success' || needs.js-tests.result == 'success' || (needs.tests.result == 'skipped' && needs.js-tests.result == 'skipped' && !inputs.tests))
+    permissions:
+      contents: write
+      pull-requests: write
+      # js: npm's trusted publishing and provenance
+      id-token: write
+    uses: datalogix/workflows/.github/workflows/package-release.yml@v2
+    secrets: inherit
+    with:
+      stack: ${{ inputs.stack == 'js' && 'js' || inputs.stack == 'php' && 'php' || 'laravel' }}
+      language: ${{ inputs.language }}

@@ -1,9 +1,6 @@
 name: package-release
 
-# The releases of a package, off unless its workflow file calls this from a job of its own (examples/package-release.yml):
-# `release`, after the pipeline job (needs: pipeline) on pushes, with the permissions releases need. Like
-# package-claude.yml, it is not in package.yml: GitHub checks the permissions of every called workflow when the run
-# starts, so a package file that grants only contents: read would no longer start.
+# The releases of a package, called by the release job of package.yml (input release) on pushes after the tests.
 #
 # On each push to the default branch whose tests passed, it opens or updates the release pull request (branch
 # datalogix/release) with the next version, from the Conventional Commits since the last tag, and its changelog. The

@@ -288,6 +288,8 @@ jobs:
 
   # Single status check for branch protection and merge queues, so it does not depend on the matrix job names
   all-checks:
+    # The required check is <calling job> / tests / tests, as in the apps
+    name: tests
     if: always()
 
     needs: [tests, lint]
