@@ -134,6 +134,10 @@ on:
         type: boolean
         default: true
         description: Run the typecheck (or types:check, type-check), lint (or check) and test scripts of package.json once, when they are defined, and ESLint, Prettier and Stylelint when package.json declares them, they have a config and no script runs them (laravel and php; a js package runs its scripts anyway)
+      js-composer:
+        type: boolean
+        default: false
+        description: 'laravel and php: install the Composer dependencies (highest PHP of the matrix, prefer-stable) before the package.json scripts of the js job, for scripts that read vendor/'
       typecheck:
         type: boolean
         default: true
@@ -212,6 +216,7 @@ jobs:
       api-check: ${{ inputs.api-check }}
       api-check-version: ${{ inputs.api-check-version }}
       js: ${{ inputs.js }}
+      js-composer: ${{ inputs.js-composer }}
       typecheck: ${{ inputs.typecheck }}
       js-tests: ${{ inputs.js-tests }}
       variants: ${{ inputs.variants }}
