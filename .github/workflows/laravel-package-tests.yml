@@ -92,6 +92,10 @@ on:
         type: boolean
         default: true
         description: Run the typecheck (or types:check, type-check), lint (or check) and test scripts of package.json once, when they are defined, and ESLint, Prettier and Stylelint when package.json declares them, they have a config and no script runs them
+      js-composer:
+        type: boolean
+        default: false
+        description: Install the Composer dependencies (highest PHP of the matrix, prefer-stable) before the package.json scripts, for scripts that read vendor/ (e.g. a typecheck of pages that import components of a PHP package)
       typecheck:
         type: boolean
         default: true
@@ -583,7 +587,8 @@ jobs:
           fi
           exit "$status"
 
-  # The package.json scripts do not depend on the PHP matrix, so they run once, without PHP
+  # The package.json scripts do not depend on the PHP matrix, so they run once, without PHP (with js-composer, on the
+  # highest PHP of the matrix, for scripts that read vendor/)
   js:
     if: inputs.js
 
@@ -665,6 +670,37 @@ jobs:
           prettier: ${{ inputs.prettier }}
           stylelint: ${{ inputs.stylelint }}
           run: false
+
+      # Only for package.json scripts that read vendor/ (js-composer), on the highest PHP of the matrix
+      - name: Pick the PHP version
+        id: php
+        if: inputs.js-composer && steps.js.outputs.enabled
+        shell: bash
+        env:
+          PHP: ${{ inputs.php }}
+        run: |
+          newest='map(tostring) | max_by(gsub("[^0-9.]"; "") | split(".") | map(select(. != "") | tonumber))'
+          echo "php=$(jq -r "$newest" <<< "$PHP")" >> "$GITHUB_OUTPUT"
+
+      - name: Setup PHP
+        if: steps.php.outputs.php
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ steps.php.outputs.php }}
+          extensions: ${{ inputs.extensions }}
+          coverage: none
+
+      - name: Cache dependencies
+        if: steps.php.outputs.php
+        uses: datalogix/workflows/.github/actions/composer-cache@v2
+        with:
+          key: composer-js-${{ runner.os }}
+
+      # Before the snapshot below, so what Composer writes is not taken for a change made by the scripts
+      - name: Install Composer dependencies
+        if: steps.php.outputs.php
+        shell: bash
+        run: composer update --prefer-stable --prefer-dist --no-interaction
 
       # Each check below runs even when an earlier one failed, so a run reports every failure at once; none runs
       # without the dependencies
