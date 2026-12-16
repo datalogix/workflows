@@ -103,7 +103,7 @@ on:
       variants:
         type: string
         default: "[]"
-        description: 'JSON list of extra test runs on the newest combination of the matrix, each with a name and the packages to require (require-dev) and/or remove first, space separated, e.g. [{"name": "octane", "require": "laravel/octane"}]; empty runs none'
+        description: 'JSON list of extra test runs on the newest combination of the matrix, each with a name and the packages to require (require-dev) and/or remove first, space separated, e.g. [{"name": "octane", "require": "laravel/octane"}]; optional args after the test command (e.g. "--group octane") and lowest: true to also run it on the lowest combination with prefer-lowest; empty runs none'
       browser:
         type: boolean
         default: true
@@ -733,11 +733,42 @@ jobs:
           RUN: ${{ steps.setup.outputs.run }}
         run: $RUN test
 
-  # The test suite again with packages required or removed first: optional integrations, which the matrix never installs,
-  # or the package without one it only suggests. Once per variant, on the newest combination of the matrix, without coverage
-  variants:
+  # The runs of the variants: each on the newest combination of the matrix and, with lowest: true, also on the lowest one
+  variant-runs:
     # An empty list would make an empty matrix, which fails the run
     if: inputs.test-command != 'none' && fromJSON(inputs.variants)[0]
+
+    runs-on: ubuntu-latest
+
+    permissions: {}
+
+    timeout-minutes: 5
+
+    outputs:
+      runs: ${{ steps.runs.outputs.runs }}
+
+    steps:
+      - name: List the runs of the variants
+        id: runs
+        shell: bash
+        env:
+          VARIANTS: ${{ inputs.variants }}
+        run: |
+          if ! runs=$(jq -c '
+            if type != "array" or any(.[]; type != "object") then error("not a list of objects") else . end
+            | [.[] | (. + {run: "newest"}), (select(.lowest == true) | . + {run: "lowest"})]
+          ' <<< "$VARIANTS"); then
+            echo "::error::variants must be a JSON list of objects, e.g. [{\"name\": \"octane\", \"require\": \"laravel/octane\"}]"
+            exit 1
+          fi
+          echo "runs=$runs" >> "$GITHUB_OUTPUT"
+
+  # The test suite again with packages required or removed first: optional integrations, which the matrix never installs,
+  # or the package without one it only suggests. Once per variant, on the newest combination of the matrix (and, with
+  # lowest: true, on the lowest one), with the variant's args after the test command, without coverage
+  variants:
+    needs: [variant-runs]
+    if: inputs.test-command != 'none' && fromJSON(inputs.variants)[0] && needs.variant-runs.result == 'success'
 
     runs-on: ${{ fromJSON(inputs.os)[0] }}
 
@@ -747,15 +778,16 @@ jobs:
     timeout-minutes: ${{ inputs.timeout-minutes }}
 
     concurrency:
-      group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}-variant-${{ matrix.variant.name }}
+      group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}-variant-${{ matrix.variant.name }}-${{ matrix.variant.run }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
     strategy:
       fail-fast: false
       matrix:
-        variant: ${{ fromJSON(inputs.variants) }}
+        variant: ${{ fromJSON(needs.variant-runs.outputs.runs) }}
 
-    name: "variant: ${{ matrix.variant.name }}"
+    # The newest run keeps the name it had before lowest existed
+    name: "variant: ${{ matrix.variant.name }}${{ matrix.variant.run == 'lowest' && ' (lowest)' || '' }}"
 
     steps:
       - name: Checkout code
@@ -768,6 +800,7 @@ jobs:
           NAME: ${{ matrix.variant.name }}
           REQUIRE: ${{ matrix.variant.require }}
           REMOVE: ${{ matrix.variant.remove }}
+          RUN: ${{ matrix.variant.run }}
           PHP: ${{ inputs.php }}
           LARAVEL: ${{ inputs.laravel }}
         run: |
@@ -776,10 +809,18 @@ jobs:
             exit 1
           fi
 
-          # The newest combination, as the tests job collects coverage on (an empty Laravel axis gives no version)
-          newest='map(tostring) | max_by(gsub("[^0-9.]"; "") | split(".") | map(select(. != "") | tonumber))'
-          echo "php=$(jq -r "$newest" <<< "$PHP")" >> "$GITHUB_OUTPUT"
-          echo "laravel=$(jq -r "$newest" <<< "$LARAVEL")" >> "$GITHUB_OUTPUT"
+          # The newest combination, as the tests job collects coverage on, or with lowest the lowest PHP and Laravel with
+          # prefer-lowest (an empty Laravel axis gives no version)
+          version='gsub("[^0-9.]"; "") | split(".") | map(select(. != "") | tonumber)'
+          if [ "$RUN" = lowest ]; then
+            pick="map(tostring) | min_by($version)"
+            echo "stability=prefer-lowest" >> "$GITHUB_OUTPUT"
+          else
+            pick="map(tostring) | max_by($version)"
+            echo "stability=prefer-stable" >> "$GITHUB_OUTPUT"
+          fi
+          echo "php=$(jq -r "$pick" <<< "$PHP")" >> "$GITHUB_OUTPUT"
+          echo "laravel=$(jq -r "$pick" <<< "$LARAVEL")" >> "$GITHUB_OUTPUT"
 
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
@@ -791,7 +832,7 @@ jobs:
       - name: Cache dependencies
         uses: datalogix/workflows/.github/actions/composer-cache@v2
         with:
-          key: composer-variant-${{ runner.os }}-php-${{ steps.variant.outputs.php }}-laravel-${{ steps.variant.outputs.laravel }}-${{ matrix.variant.name }}
+          key: composer-variant-${{ runner.os }}-php-${{ steps.variant.outputs.php }}-laravel-${{ steps.variant.outputs.laravel }}-${{ steps.variant.outputs.stability }}-${{ matrix.variant.name }}
 
       - name: Install dependencies
         shell: bash
@@ -799,6 +840,7 @@ jobs:
           LARAVEL: ${{ steps.variant.outputs.laravel }}
           REQUIRE: ${{ matrix.variant.require }}
           REMOVE: ${{ matrix.variant.remove }}
+          STABILITY: ${{ steps.variant.outputs.stability }}
         run: |
           if [ -n "$LARAVEL" ]; then
             composer require "laravel/framework:$LARAVEL" --no-interaction --no-update
@@ -822,13 +864,14 @@ jobs:
             composer require $REQUIRE --dev --no-interaction --no-update
           fi
 
-          composer update --prefer-stable --prefer-dist --no-interaction
+          composer update "--$STABILITY" --prefer-dist --no-interaction
 
       # As in the tests job, always without coverage
       - name: Execute tests
         shell: bash
         env:
           TEST_COMMAND: ${{ inputs.test-command }}
+          ARGS: ${{ matrix.variant.args }}
           COMPOSER_PROCESS_TIMEOUT: 0
         run: |
           if [ -z "$TEST_COMMAND" ]; then
@@ -849,6 +892,14 @@ jobs:
             TEST_COMMAND="$TEST_COMMAND --no-coverage"
           elif [ "$TEST_COMMAND" = "composer test" ] && [[ "$script" =~ ^(@php[[:space:]]+)?(vendor/bin/)?(phpunit|pest)([[:space:]]|$) ]]; then
             TEST_COMMAND="composer test -- --no-coverage"
+          fi
+
+          # The variant's args go after the test command, e.g. --group octane to run only the tests of its integration
+          if [ -n "$ARGS" ]; then
+            if [ "$TEST_COMMAND" = "composer test" ]; then
+              TEST_COMMAND="composer test --"
+            fi
+            TEST_COMMAND="$TEST_COMMAND $ARGS"
           fi
 
           eval "$TEST_COMMAND"
@@ -946,7 +997,7 @@ jobs:
   all-checks:
     if: always()
 
-    needs: [tests, lint, js, variants, browser]
+    needs: [tests, lint, js, variant-runs, variants, browser]
 
     runs-on: ubuntu-latest
 
@@ -960,7 +1011,7 @@ jobs:
         run: |
           echo "Results: $RESULTS"
           for result in $RESULTS; do
-            # tests is skipped with test-command none, lint when it has nothing to run, js with js false, variants without
-            # any, browser with browser false
+            # tests is skipped with test-command none, lint when it has nothing to run, js with js false, variant-runs and
+            # variants without any, browser with browser false
             [ "$result" = success ] || [ "$result" = skipped ] || exit 1
           done

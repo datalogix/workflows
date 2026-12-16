@@ -56,6 +56,15 @@ jobs:
 
 Each variant is a job named `variant: <name>`, on the newest combination of the matrix (highest PHP and Laravel, `prefer-stable`, first OS). Before `composer update` it runs `composer remove` for each package of `remove` (from `require` or `require-dev`, wherever `composer.json` has it; one it does not have fails the job) and `composer require --dev` with the packages of `require`, which can carry a version constraint (`laravel/octane:^2.0`). `require` and `remove` are space-separated lists, and a variant needs at least one of them. The tests run with the same command as the matrix (`test-command`), always without coverage. The variants are part of `all-checks`, so a failing one blocks the pull request like the matrix; an empty list (the default) runs none.
 
+Two optional keys change how a variant runs:
+
+- `args`: arguments added after the test command, e.g. `"args": "--group octane"` to run only the tests of the integration (with `composer test`, they go after `--`, so they reach Pest or PHPUnit).
+- `lowest: true`: the variant also runs on the lowest combination of the matrix (lowest PHP and Laravel, `prefer-lowest`), in a job named `variant: <name> (lowest)`, so the lowest version of the integration the package allows is tested too.
+
+```yaml
+      variants: '[{"name": "inertia", "require": "inertiajs/inertia-laravel", "args": "--group inertia", "lowest": true}]'
+```
+
 ## Browser tests
 
 Tests that drive the package in a real browser (e.g. [Pest's browser plugin](https://pestphp.com/docs/browser-testing), which uses Playwright: a Livewire component with its Alpine code) need a browser the matrix does not install, so they run apart. The package keeps them out of its default test suite (e.g. a `Browser` test suite in `phpunit.xml`, excluded from the default one) and defines a `test:browser` script in `composer.json`:
@@ -146,7 +155,7 @@ A package that still supports Laravel 11 adds it back with `laravel: '["^11.0", 
 | `api-check` / `api-check-version` | `false` / empty | Check the public API on pull requests (see [Public API](#public-api)); the Composer version constraint of `roave/backward-compatibility-check`, the latest when empty |
 | `js`              | `true`                                                                 | Run the `typecheck` (or `types:check`, `type-check`), `lint` (or `check`) and `test` scripts of `package.json`, and [ESLint, Prettier and Stylelint](../lint.md#eslint-prettier-and-stylelint) when no script runs them, once, in the `js` job; see [What it does](#what-it-does) |
 | `typecheck` / `js-tests` | `true` | `false` skips the typecheck script (`typecheck`, `types:check` or `type-check`) or the `test` script of `package.json` in the `js` job, keeping the rest of the JavaScript checks |
-| `variants`        | `[]`                                                                   | Extra test runs on the newest combination, each with a `name` and the packages to `require` and/or `remove` first (JSON); see [Variants](#variants) |
+| `variants`        | `[]`                                                                   | Extra test runs on the newest combination, each with a `name` and the packages to `require` and/or `remove` first, optional `args` for the test command and `lowest: true` to also run on the lowest combination (JSON); see [Variants](#variants) |
 | `browser`         | `true`                                                                 | Run the `test:browser` script of `composer.json` once, in the `browser` job, when it is defined; see [Browser tests](#browser-tests) |
 
 Secret: `CODECOV_TOKEN` (optional).
