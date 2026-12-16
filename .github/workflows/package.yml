@@ -56,6 +56,10 @@ on:
         type: string
         default: '["sqlite"]'
         description: 'laravel: databases of the matrix, a JSON list of sqlite, postgres, mysql and mariadb (e.g. ["sqlite", "mysql", "postgres"]), each server as a service of its own jobs, with its connection in the DB_* variables; ignored with stack php and js, which run on SQLite'
+      database-on:
+        type: string
+        default: matrix
+        description: 'laravel: where the databases after the first run, matrix (every combination) or newest (only the newest combination: highest PHP and Laravel, prefer-stable, the first Linux runner)'
       extensions:
         type: string
         default: dom, curl, libxml, mbstring, zip, pcntl, pdo, sqlite, pdo_sqlite, gd
@@ -187,6 +191,7 @@ jobs:
       stability: ${{ inputs.stability }}
       exclude: ${{ inputs.exclude }}
       database: ${{ inputs.stack == 'php' && '["sqlite"]' || inputs.database }}
+      database-on: ${{ inputs.database-on }}
       extensions: ${{ inputs.extensions }}
       test-command: ${{ inputs.test-command }}
       coverage: ${{ inputs.coverage }}

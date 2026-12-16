@@ -101,6 +101,13 @@ Each database is an axis of the matrix, so every combination runs once per datab
 
 Real environment variables win over the `<env>` of `phpunit.xml` (unless it has `force="true"`), so a `DB_CONNECTION=testing` or `:memory:` there needs no change, and Testbench's database config reads them. A package that picks the connection itself (e.g. `$app['config']->set('database.default', 'testing')` in `defineEnvironment` or `getEnvironmentSetUp`) must read `DB_CONNECTION` instead, e.g. `env('DB_CONNECTION', 'testing')`, or every job still runs on SQLite. The database is empty: the package's tests run their migrations (e.g. `RefreshDatabase` or `defineDatabaseMigrations`). Coverage is collected on the first database of the list, and the [variants](#variants) run on SQLite. The server version cannot be chosen yet.
 
+Every database multiplies the matrix. When the first one is enough to test the versions, `database-on: newest` runs each database after the first only once, on the newest combination (highest PHP and Laravel, `prefer-stable`, the first Linux runner of `os`), as entries added to `exclude`; the first database still runs on every combination and gets the coverage report. `matrix`, the default, runs every database on every combination.
+
+```yaml
+      database: '["sqlite", "mysql", "postgres", "mariadb"]'
+      database-on: newest
+```
+
 The servers run only on Linux runners, the only ones with services: with Windows or macOS in `os`, their combinations with a server leave the matrix (added to `exclude`, with a notice), and those runners test on SQLite. A list without `sqlite` needs a Linux runner in `os`.
 
 Setup asks for the databases when the tests run (`--database sqlite,mysql,postgres` answers it), starting from what the workflow file has, keeping its order (the first database gets the coverage report) and adding new ones last, and writes `database` unless the answer is SQLite only. A `database` it cannot read (not a JSON list, or an expression) is kept as written, and a value it does not know is dropped, each with a warning.
@@ -133,6 +140,7 @@ An `exclude` entry's `laravel` stands for its major: `^13.0` also removes `^13.4
 | `stability`       | `["prefer-lowest", "prefer-stable"]`                                   | Composer stability (JSON)                                               |
 | `exclude`         | Laravel 13 on PHP 8.2; Laravel 12 on PHP 8.6; `prefer-lowest` on PHP 8.4, 8.5 and 8.6 | Matrix exclusions (JSON); an entry's `laravel` matches every version of its major |
 | `database`        | `["sqlite"]`                                                           | Databases (JSON): `sqlite`, `postgres`, `mysql` and `mariadb`, each server as a service; see [Databases](#databases) |
+| `database-on` | `matrix` | Where the databases after the first run: `matrix` (every combination) or `newest` (only the newest combination); see [Databases](#databases) |
 | `os`              | `["ubuntu-latest"]`                                                    | Runners (JSON)                                                          |
 | `extensions`      | `dom, curl, libxml, mbstring, zip, pcntl, pdo, sqlite, pdo_sqlite, gd` | PHP extensions                                                          |
 | `test-command`    | `composer test`, else `vendor/bin/pest`, else `vendor/bin/phpunit`     | Test command; `none` skips the matrix                                   |
