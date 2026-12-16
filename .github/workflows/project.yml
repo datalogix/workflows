@@ -19,6 +19,10 @@ on:
         type: boolean
         default: true
         description: Run Pint, PHPStan, Rector, the lint command, composer and Node audits, the test suite and the typecheck, lint and test scripts of package.json
+      claude:
+        type: boolean
+        default: true
+        description: Let Claude answer @claude on issues and pull requests, implement issues labeled claude and plan issues labeled claude-plan; fix-ci and fix-security only run with it
       review:
         type: boolean
         default: true
@@ -34,7 +38,7 @@ on:
       fix-ci:
         type: boolean
         default: true
-        description: Let Claude fix failed tests on its own pull requests
+        description: With claude, let Claude fix failed tests on its own pull requests
 
       # Deploy
       deploy:
@@ -220,7 +224,7 @@ on:
       fix-security:
         type: boolean
         default: false
-        description: Let Claude fix the open security findings of its own pull requests (claude/ branches), with a regression test, up to 2 fix commits per pull request; needs the security review with keep-findings
+        description: Let Claude fix the open security findings of its own pull requests (claude/ branches), with a regression test, up to 2 fix commits per pull request; needs claude and the security review with keep-findings
       fix-security-on:
         type: string
         default: high
@@ -272,7 +276,7 @@ jobs:
           exit 1
 
   claude:
-    if: contains(fromJSON('["laravel", "php", "js"]'), inputs.stack) && contains(fromJSON('["issues", "issue_comment", "pull_request_review_comment", "pull_request_review"]'), github.event_name)
+    if: contains(fromJSON('["laravel", "php", "js"]'), inputs.stack) && inputs.claude && contains(fromJSON('["issues", "issue_comment", "pull_request_review_comment", "pull_request_review"]'), github.event_name)
     permissions:
       contents: write
       pull-requests: write
@@ -378,8 +382,9 @@ jobs:
       model: ${{ inputs.model }}
       fail-on: ${{ inputs.security-fail-on }}
       keep-findings: ${{ inputs.security-keep-findings }}
-      fix-security: ${{ inputs.fix-security }}
+      fix-security: ${{ inputs.claude && inputs.fix-security }}
       fix-security-on: ${{ inputs.fix-security-on }}
+      claude-mentions: ${{ inputs.claude }}
       extra-instructions: ${{ inputs.extra-instructions }}
       language: ${{ inputs.language }}
 
@@ -416,7 +421,7 @@ jobs:
   # In the same run as the tests, so no separate workflow_run trigger is needed
   fix-ci:
     needs: [tests, js-tests]
-    if: ${{ !cancelled() && contains(fromJSON('["laravel", "php", "js"]'), inputs.stack) && inputs.fix-ci && github.event_name == 'pull_request' && (needs.tests.result == 'failure' || needs.js-tests.result == 'failure') }}
+    if: ${{ !cancelled() && contains(fromJSON('["laravel", "php", "js"]'), inputs.stack) && inputs.claude && inputs.fix-ci && github.event_name == 'pull_request' && (needs.tests.result == 'failure' || needs.js-tests.result == 'failure') }}
     permissions:
       contents: write
       pull-requests: write
@@ -436,7 +441,7 @@ jobs:
   # After the security review, whose comment keeps the findings it fixes; only Claude's own pull requests
   fix-security:
     needs: [security]
-    if: ${{ !cancelled() && contains(fromJSON('["laravel", "php", "js"]'), inputs.stack) && inputs.fix-security && github.event_name == 'pull_request' && contains(fromJSON('["success", "failure"]'), needs.security.result) }}
+    if: ${{ !cancelled() && contains(fromJSON('["laravel", "php", "js"]'), inputs.stack) && inputs.claude && inputs.fix-security && github.event_name == 'pull_request' && contains(fromJSON('["success", "failure"]'), needs.security.result) }}
     permissions:
       contents: write
       pull-requests: write

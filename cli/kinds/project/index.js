@@ -101,7 +101,7 @@ const relayHint = (registered) =>
     : registered
       ? '  empty to keep the current one'
       : '  empty to set it later; until then, problems do not become issues';
-// --layers review,security-review,risk-gate,fix-ci,fix-security, or none: the inputs of LAYERS and fix-security
+// --layers claude,review,security-review,risk-gate,fix-ci,fix-security, or none: the inputs of LAYERS and fix-security
 const LAYER_CHOICES = [...Object.values(LAYERS), FIX_SECURITY];
 const layerChoices = (value) => (value.trim() === 'none' ? [] : value.split(',').map((choice) => choice.trim()));
 const validLayers = (value) =>
@@ -629,20 +629,26 @@ function setupSteps(stack) {
       ask: async ({ header, ctx }) =>
         orExit(
           await clack.multiselect({
-            message: question(header, 'Claude and the risk gate on pull requests', [
+            message: question(header, 'Claude on issues and pull requests, and the risk gate', [
+              '@claude: Claude answers @claude, implements issues labeled claude and plans those labeled claude-plan',
               'Code review: Claude reviews the changes once per pull request and comments; @claude asks for another review',
               'Security review: Claude looks for vulnerabilities on every push; a finding from high up fails the required check',
               'Risk gate: labels each pull request low, medium or high risk by its files and size, and requires human approvals by level',
-              "Fix CI: when the tests fail on one of Claude's pull requests, Claude tries to fix them (2 attempts)",
-              "Fix security: when the security review finds a problem from high up on one of Claude's pull requests, Claude fixes it with a regression test (2 attempts); needs the security review",
+              "Fix CI: with @claude, when the tests fail on one of Claude's pull requests, Claude tries to fix them (2 attempts)",
+              "Fix security: with @claude, when the security review finds a problem from high up on one of Claude's pull requests, Claude fixes it with a regression test (2 attempts); needs the security review",
               "Each Claude workflow uses the Claude token's usage limits, shared by every project",
             ]),
             options: [
+              { value: 'claude', label: '@claude', hint: 'issues and comments' },
               { value: 'review', label: 'Code review', hint: 'once per pull request' },
               { value: 'security-review', label: 'Security review', hint: 'on every push; a required check' },
               { value: 'risk-gate', label: 'Risk gate', hint: 'human approvals by risk; a required check' },
-              { value: 'fix-ci', label: 'Fix CI', hint: "on Claude's pull requests" },
-              { value: FIX_SECURITY, label: 'Fix security', hint: "on Claude's pull requests; off by default" },
+              { value: 'fix-ci', label: 'Fix CI', hint: "with @claude, on Claude's pull requests" },
+              {
+                value: FIX_SECURITY,
+                label: 'Fix security',
+                hint: "with @claude, on Claude's pull requests; off by default",
+              },
             ],
             // Fix security is off unless the workflow file turns it on
             initialValues: [
@@ -1407,9 +1413,9 @@ async function evaluate(
 
   stackedItems(report, state);
   promptInputItems(report, state.current);
-  // The security review and the risk gate are on unless the file turns them off; the claude layer always is
+  // Each layer is on unless the file turns it off
   securityInputItems(report, state.current, {
-    claude: true,
+    claude: state.current?.claude !== false,
     securityReview: state.current?.securityReview !== false,
     riskGate: state.current?.riskGate !== false,
   });

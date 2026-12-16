@@ -20,6 +20,7 @@ const DEFAULT_MONITORING = 'nightwatch';
 /** Inputs the setup command manages; any other input in an existing file is kept as it is. */
 const MANAGED = [
   'stack',
+  'claude',
   'review',
   'security-review',
   'risk-gate',
@@ -48,7 +49,13 @@ const MANAGED = [
 ];
 
 // The Claude workflows and the risk gate a project turns off, by answer and input (the layers question)
-export const LAYERS = { review: 'review', securityReview: 'security-review', riskGate: 'risk-gate', fixCi: 'fix-ci' };
+export const LAYERS = {
+  claude: 'claude',
+  review: 'review',
+  securityReview: 'security-review',
+  riskGate: 'risk-gate',
+  fixCi: 'fix-ci',
+};
 // Claude fixing the security findings of its own pull requests: off in project.yml, so only written when on
 export const FIX_SECURITY = 'fix-security';
 // Defaults of the approvals inputs of project.yml

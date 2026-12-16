@@ -2,7 +2,7 @@
 
 ## Working with Claude
 
-In apps. Packages get `@claude`, the labels, the code review, the security review and the risk gate only when they turn them on: see [Claude and the risk gate (optional)](laravel/package.md#claude-and-the-risk-gate-optional).
+In apps, unless their workflow file turns a layer off (`claude: false` turns off `@claude` and the labels). Packages get `@claude`, the labels, the code review, the security review and the risk gate only when they turn them on: see [Claude and the risk gate (optional)](laravel/package.md#claude-and-the-risk-gate-optional).
 
 | You do                                                  | Claude does                                                                                                                                       |
 | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |

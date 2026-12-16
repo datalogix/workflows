@@ -93,6 +93,7 @@ test('keeps inputs it does not manage and reads answers back', async () => {
     production: 'auto',
     approvalsMedium: null,
     approvalsHigh: null,
+    claude: undefined,
     review: undefined,
     fixCi: undefined,
     js: undefined,
@@ -131,6 +132,13 @@ test('keeps inputs it does not manage and reads answers back', async () => {
     securityReview: true,
     riskGate: false,
   });
+});
+
+test('writes claude only when it is turned off, and reads it back', async () => {
+  const off = await renderProjectWorkflow({ deploy: 'none', claude: false });
+  expect(parseInputs(off)).toStrictEqual({ claude: 'false' });
+  expect(projectAnswers(parseInputs(off)).claude).toBe(false);
+  expect(parseInputs(await renderProjectWorkflow({ deploy: 'none', claude: true }))).toStrictEqual({});
 });
 
 test('keeps multi-line inputs and reads values with trailing comments', async () => {
