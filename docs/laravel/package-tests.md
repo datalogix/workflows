@@ -120,7 +120,9 @@ jobs:
       exclude: "[]"
 ```
 
-A package that still supports Laravel 11 adds it back with `laravel: '["^11.0", "^12.0", "^13.0"]'`. See all inputs in [`package`](../reference.md#package).
+A package that still supports Laravel 11 adds it back with `laravel: '["^11.0", "^12.0", "^13.0"]'`.
+
+An `exclude` entry's `laravel` stands for its major: `^13.0` also removes `^13.40`, so a package that tests the lowest minor versions it requires (`laravel: '["^12.71", "^13.40"]'`) keeps the default exclusions without repeating them. See all inputs in [`package`](../reference.md#package).
 
 ## Inputs
 
@@ -129,7 +131,7 @@ A package that still supports Laravel 11 adds it back with `laravel: '["^11.0", 
 | `php`             | `["8.2", "8.3", "8.4", "8.5", "8.6"]`                                  | PHP versions (JSON)                                                     |
 | `laravel`         | `["^12.0", "^13.0"]`                                                   | Laravel versions (JSON); `[""]` installs no framework                    |
 | `stability`       | `["prefer-lowest", "prefer-stable"]`                                   | Composer stability (JSON)                                               |
-| `exclude`         | Laravel 13 on PHP 8.2; Laravel 12 on PHP 8.6; `prefer-lowest` on PHP 8.4, 8.5 and 8.6 | Matrix exclusions (JSON)                                                |
+| `exclude`         | Laravel 13 on PHP 8.2; Laravel 12 on PHP 8.6; `prefer-lowest` on PHP 8.4, 8.5 and 8.6 | Matrix exclusions (JSON); an entry's `laravel` matches every version of its major |
 | `database`        | `["sqlite"]`                                                           | Databases (JSON): `sqlite`, `postgres`, `mysql` and `mariadb`, each server as a service; see [Databases](#databases) |
 | `os`              | `["ubuntu-latest"]`                                                    | Runners (JSON)                                                          |
 | `extensions`      | `dom, curl, libxml, mbstring, zip, pcntl, pdo, sqlite, pdo_sqlite, gd` | PHP extensions                                                          |
