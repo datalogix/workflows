@@ -51,6 +51,7 @@ on:
             {"stability": "prefer-lowest", "php": "8.5"},
             {"stability": "prefer-lowest", "php": "8.6"}
           ]
+        description: 'Matrix exclusions (JSON); an entry''s laravel stands for its major, so it matches every Laravel version of the matrix with that major (^13.0 also removes ^13.40)'
       database:
         type: string
         default: '["sqlite"]'

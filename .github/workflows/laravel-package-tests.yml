@@ -26,6 +26,7 @@ on:
             {"stability": "prefer-lowest", "php": "8.5"},
             {"stability": "prefer-lowest", "php": "8.6"}
           ]
+        description: 'Matrix exclusions (JSON); an entry''s laravel stands for its major, so it matches every Laravel version of the matrix with that major (^13.0 also removes ^13.40)'
       database:
         type: string
         default: '["sqlite"]'
@@ -113,10 +114,12 @@ on:
         required: false
 
 jobs:
-  # The database servers run as services, which only Linux runners have: the combinations of a server with a Windows or
-  # macOS runner leave the matrix, added to the exclude input. Only when the database list is not the default
-  databases:
-    if: inputs.test-command != 'none' && inputs.database != '["sqlite"]'
+  # The exclusions as the matrix takes them. An entry's Laravel version stands for its major, so it also matches the
+  # matrix's other versions of that major (the default's ^13.0 matches a laravel input of ^13.40): GitHub only removes
+  # combinations whose values are the same text. With database servers, which run as services that only Linux runners
+  # have, the combinations of a server with a Windows or macOS runner are added
+  matrix:
+    if: inputs.test-command != 'none'
 
     runs-on: ubuntu-latest
 
@@ -128,37 +131,53 @@ jobs:
       exclude: ${{ steps.exclude.outputs.exclude }}
 
     steps:
-      - name: Keep the database servers on Linux runners
+      - name: Resolve the exclusions
         id: exclude
         shell: bash
         env:
           OS: ${{ inputs.os }}
+          LARAVEL: ${{ inputs.laravel }}
           DATABASE: ${{ inputs.database }}
           EXCLUDE: ${{ inputs.exclude }}
         run: |
-          if ! servers=$(jq -c --argjson os "$OS" '
-              [$os[] | select(test("^(windows|macos)"; "i"))] as $runners
-              | [.[] | select(ascii_downcase != "sqlite")] as $servers
-              | {runners: $runners, servers: $servers, linux: (($os | length) > ($runners | length)), sqlite: (length > ($servers | length))}
-            ' <<< "$DATABASE"); then
-            echo "::error::os and database must be JSON lists, e.g. [\"ubuntu-latest\"] and [\"sqlite\", \"mysql\"]"
+          # An entry whose Laravel major no version of the matrix has stays as it is (it removes nothing)
+          if ! exclude=$(jq -c --argjson laravel "$LARAVEL" '
+              def major: tostring | [scan("[0-9]+")] | first;
+              [.[] | . as $entry
+                | if has("laravel") and ((.laravel | major) != null) then
+                    [$laravel[] | select(major == ($entry.laravel | major))] as $same
+                    | if ($same | length) > 0 then $same[] | $entry + {laravel: .} else $entry end
+                  else $entry end]
+              | unique' <<< "$EXCLUDE"); then
+            echo "::error::exclude and laravel must be JSON lists, e.g. [{\"laravel\": \"^13.0\", \"php\": \"8.2\"}] and [\"^12.0\", \"^13.0\"]"
             exit 1
           fi
-          if [ "$(jq '.linux or .sqlite or (.servers | length == 0)' <<< "$servers")" != true ]; then
-            echo "::error::The database servers need a Linux runner: add one to os, or sqlite to database"
-            exit 1
-          fi
-          exclude=$(jq -c --argjson exclude "$EXCLUDE" '
-            $exclude + [.runners[] as $runner | .servers[] | {os: $runner, database: .}]' <<< "$servers")
-          if [ "$(jq '.runners | length' <<< "$servers")" -gt 0 ] && [ "$(jq '.servers | length' <<< "$servers")" -gt 0 ]; then
-            echo "::notice::$(jq -r '"\(.servers | join(", ")) run only on Linux runners: not on \(.runners | join(", "))"' <<< "$servers")"
+
+          if [ "$DATABASE" != '["sqlite"]' ]; then
+            if ! servers=$(jq -c --argjson os "$OS" '
+                [$os[] | select(test("^(windows|macos)"; "i"))] as $runners
+                | [.[] | select(ascii_downcase != "sqlite")] as $servers
+                | {runners: $runners, servers: $servers, linux: (($os | length) > ($runners | length)), sqlite: (length > ($servers | length))}
+              ' <<< "$DATABASE"); then
+              echo "::error::os and database must be JSON lists, e.g. [\"ubuntu-latest\"] and [\"sqlite\", \"mysql\"]"
+              exit 1
+            fi
+            if [ "$(jq '.linux or .sqlite or (.servers | length == 0)' <<< "$servers")" != true ]; then
+              echo "::error::The database servers need a Linux runner: add one to os, or sqlite to database"
+              exit 1
+            fi
+            exclude=$(jq -c --argjson exclude "$exclude" '
+              $exclude + [.runners[] as $runner | .servers[] | {os: $runner, database: .}]' <<< "$servers")
+            if [ "$(jq '.runners | length' <<< "$servers")" -gt 0 ] && [ "$(jq '.servers | length' <<< "$servers")" -gt 0 ]; then
+              echo "::notice::$(jq -r '"\(.servers | join(", ")) run only on Linux runners: not on \(.runners | join(", "))"' <<< "$servers")"
+            fi
           fi
           echo "exclude=$exclude" >> "$GITHUB_OUTPUT"
 
   tests:
-    # After databases, also when it was skipped (the default database list); not when it failed
-    needs: [databases]
-    if: ${{ !cancelled() && needs.databases.result != 'failure' && inputs.test-command != 'none' }}
+    # After the exclusions are resolved; not when that failed
+    needs: [matrix]
+    if: ${{ !cancelled() && needs.matrix.result != 'failure' && inputs.test-command != 'none' }}
 
     runs-on: ${{ matrix.os }}
 
@@ -181,7 +200,7 @@ jobs:
         laravel: ${{ fromJSON(inputs.laravel) }}
         stability: ${{ fromJSON(inputs.stability) }}
         database: ${{ fromJSON(inputs.database) }}
-        exclude: ${{ fromJSON(needs.databases.outputs.exclude || inputs.exclude) }}
+        exclude: ${{ fromJSON(needs.matrix.outputs.exclude || inputs.exclude) }}
 
     # SQLite, the default, leaves the name as it was without the database axis
     name: P${{ matrix.php }}${{ matrix.laravel && format(' - L{0}', matrix.laravel) || '' }} - ${{ matrix.stability }} - ${{ matrix.os }}${{ matrix.database != 'sqlite' && format(' - {0}', matrix.database) || '' }}
@@ -251,7 +270,7 @@ jobs:
           LARAVEL: ${{ inputs.laravel }}
           STABILITY: ${{ inputs.stability }}
           DATABASE: ${{ inputs.database }}
-          EXCLUDE: ${{ inputs.exclude }}
+          EXCLUDE: ${{ needs.matrix.outputs.exclude || inputs.exclude }}
           MATRIX_OS: ${{ matrix.os }}
           MATRIX_PHP: ${{ matrix.php }}
           MATRIX_LARAVEL: ${{ matrix.laravel }}
