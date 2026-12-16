@@ -24,7 +24,7 @@ import { codeOwnersStep, repositoryStep, soloStep } from '../../lib/steps.js';
 import { NO_TESTS } from '../../lib/tools.js';
 import { changedFiles, codeOwnersTask, TASK_FILES, workflowFileTask, workflowWarnings } from '../../lib/tasks.js';
 import { bold, clack, cyan, dim, orExit, question } from '../../lib/ui.js';
-import { grantedPermissions, grants, jobPermissions, triggerEvents } from '../../lib/workflow-file.js';
+import { eventTypes, grantedPermissions, grants, jobPermissions, triggerEvents } from '../../lib/workflow-file.js';
 import {
   inspectRelease,
   readRelease,
@@ -39,6 +39,7 @@ import {
   claudeOn,
   FIX_CI,
   FIX_SECURITY,
+  LAYER_EVENTS,
   layersOn,
   PACKAGE_DATABASES,
   PACKAGE_LAYERS,
@@ -73,27 +74,30 @@ const checksOfPackage = (checks, a) =>
 const LAYER_NEEDS = {
   claude: {
     name: '@claude',
-    events: ['issues', 'issue_comment', 'pull_request_review_comment', 'pull_request_review'],
+    events: LAYER_EVENTS.claude,
     permissions: { contents: 'write', 'pull-requests': 'write', issues: 'write', actions: 'read', 'id-token': 'write' },
   },
   review: {
     name: 'the code review',
-    events: ['pull_request'],
+    events: ['pull_request', ...LAYER_EVENTS.review],
     permissions: { 'pull-requests': 'read', issues: 'read', 'id-token': 'write' },
   },
   securityReview: {
     name: 'the security review',
-    events: ['pull_request'],
+    events: ['pull_request', ...LAYER_EVENTS.securityReview],
     permissions: { 'pull-requests': 'write', issues: 'write', 'id-token': 'write' },
   },
   riskGate: {
     name: 'the risk gate',
-    events: ['pull_request', 'pull_request_review'],
+    events: ['pull_request', ...LAYER_EVENTS.riskGate],
     permissions: { 'pull-requests': 'write', issues: 'write' },
   },
 };
 
-/** The events and permissions the layers that are on need and the workflow file lacks, as an error each. */
+/**
+ * The events and permissions the layers that are on need and the workflow file lacks, as an error each, and a warning
+ * when what waits for a draft to be marked ready (the code review, the tests with drafts: false) lacks ready_for_review.
+ */
 function layerNeedItems(report, state) {
   if (!state.workflow) return;
   const events = triggerEvents(state.workflow);
@@ -110,6 +114,20 @@ function layerNeedItems(report, state) {
     if (missing.length)
       report.error(
         `The workflow file turns on ${needs.name} but lacks ${missing.join(', ')}, so its jobs do not run or fail`,
+        SETUP,
+      );
+  }
+  // What waits for a draft to be marked ready runs on ready_for_review, which is not among GitHub's default types: the
+  // code review (it skips drafts and runs once per pull request, not on its pushes) and, with drafts: false, the tests
+  const waiting = [
+    ...(state.current?.review === true ? ['the code review never runs'] : []),
+    ...(state.current?.drafts === false ? ['the tests wait for its next push'] : []),
+  ];
+  if (waiting.length && events?.includes('pull_request')) {
+    const types = eventTypes(state.workflow, 'pull_request');
+    if (!types?.includes('ready_for_review'))
+      report.warn(
+        `The pull_request event lacks the ready_for_review type, so on a pull request opened as a draft ${waiting.join(' and ')}`,
         SETUP,
       );
   }
@@ -210,12 +228,32 @@ function apiCheckStep(stack) {
   };
 }
 
+/** Whether the tests run on draft pull requests, or wait until the pull request is marked ready for review. */
+function draftsStep() {
+  return {
+    id: 'drafts',
+    flag: 'drafts',
+    ask: async ({ header, ctx }) =>
+      orExit(
+        await clack.confirm({
+          message: question(
+            header,
+            'Run the tests on draft pull requests?',
+            "No: a draft runs nothing, and the tests run once it is marked ready for review (Claude's reviews always wait for it)",
+          ),
+          initialValue: ctx.state.current?.drafts ?? true,
+        }),
+      ),
+  };
+}
+
 function setupSteps(stack) {
   return [
     // Setup reads what the Claude layers need, as it may turn them on
     repositoryStep({ readOptions: { claude: true } }),
     ...(stack.steps?.() ?? []),
     apiCheckStep(stack),
+    draftsStep(),
     {
       id: 'codecovToken',
       // After the stack's questions, which may turn the test suite off

@@ -7,7 +7,15 @@ import { packageRoot } from '../lib/project.js';
 import { rulesetBody } from '../lib/ruleset.js';
 import { NO_TESTS } from '../lib/tools.js';
 import { collectState } from '../lib/state.js';
-import { grantedPermissions, hasJob, jobPermissions, parseInputs, WORKFLOW_PATH } from '../lib/workflow-file.js';
+import {
+  eventTypes,
+  grantedPermissions,
+  hasJob,
+  jobPermissions,
+  parseInputs,
+  triggerEvents,
+  WORKFLOW_PATH,
+} from '../lib/workflow-file.js';
 import { detectStack } from '../stacks/index.js';
 import jsPackage from '../stacks/js/package.js';
 import laravelPackage from '../stacks/laravel/package.js';
@@ -245,6 +253,7 @@ test('writes stack: js for a JavaScript library, and asks for no Codecov token',
     'typecheck',
     'jsLint',
     'apiCheck',
+    'drafts',
     'codecovToken',
     'layers',
     'release',
@@ -411,6 +420,31 @@ test('writes the claude job only with a layer on, and the old minimal file witho
   expect(hasJob(withTools, 'claude')).toBe(true);
 });
 
+test('writes only the events of the layers that are on', async () => {
+  const eventsOf = async (answers, existing = '') =>
+    triggerEvents(await renderPackageWorkflow(existing, 'main', answers));
+  const base = ['pull_request', 'push', 'merge_group', 'workflow_dispatch'];
+
+  // The reviews run on pull requests only; ready_for_review gets a draft its code review once it is ready
+  const reviews = await renderPackageWorkflow('', 'main', { review: true, securityReview: true });
+  expect(triggerEvents(reviews)).toStrictEqual(base);
+  expect(eventTypes(reviews, 'pull_request')).toContain('ready_for_review');
+  // The risk gate also counts reviews; @claude needs the issues and comments
+  expect(await eventsOf({ riskGate: true })).toStrictEqual(['pull_request_review', ...base]);
+  expect(await eventsOf({ claude: true })).toStrictEqual([
+    'issues',
+    'issue_comment',
+    'pull_request_review_comment',
+    'pull_request_review',
+    ...base,
+  ]);
+
+  // Not asked: the events of the layers the existing claude job turns on
+  expect(await eventsOf({}, reviews)).toStrictEqual(base);
+  // Turned on later: its events come back
+  expect(await eventsOf({ claude: true, review: true }, reviews)).toContain('issue_comment');
+});
+
 test('writes fix-ci only when it is off with claude on, and offers it among the layers', async () => {
   const claudeInputs = async (answers) => parseInputs(await renderPackageWorkflow('', 'main', answers), 'claude');
 
@@ -533,6 +567,26 @@ test('turns the risk gate on as a layer that needs no Claude, counting a solo au
   expect(steps.find((step) => step.id === 'language').when({ riskGate: true }, { state })).toBe(false);
 });
 
+test('writes drafts only when off, and keeps it when the question is not asked', async () => {
+  const off = await renderPackageWorkflow('', 'main', { drafts: false });
+  expect(parseInputs(off)).toStrictEqual({ drafts: 'false' });
+  expect(packageAnswers(parseInputs(off)).drafts).toBe(false);
+  expect(parseInputs(await renderPackageWorkflow(off, 'main', {}))).toStrictEqual({ drafts: 'false' });
+  // On is package.yml's default: turned on again, the line goes away
+  expect(parseInputs(await renderPackageWorkflow(off, 'main', { drafts: true }))).toStrictEqual({});
+
+  const step = laravelPackage.setup.steps().find((candidate) => candidate.id === 'drafts');
+  expect(step.flag).toBe('drafts');
+  // On for a new package; the file's answer otherwise
+  const suggested = async (current) => {
+    clack.confirm.mockClear();
+    await step.ask({ header: '', ctx: { state: { ...PACKAGE_STATE, current } } });
+    return clack.confirm.mock.calls[0][0].initialValue;
+  };
+  expect(await suggested(null)).toBe(true);
+  expect(await suggested({ drafts: false })).toBe(false);
+});
+
 test('writes api-check only when on, and keeps it when the question is not asked', async () => {
   const on = await renderPackageWorkflow('', 'main', { apiCheck: true });
   expect(parseInputs(on)).toStrictEqual({ 'api-check': 'true' });
@@ -620,6 +674,36 @@ test('reports a layer that is on when the workflow file lacks its events or perm
   );
   expect(found).toContainEqual(expect.stringContaining('turns on @claude but lacks the issues event'));
   expect(found).toContainEqual(expect.stringContaining('contents: write'));
+});
+
+test('warns when the code review is on or drafts off and pull_request lacks ready_for_review', async () => {
+  const warnings = async (workflow) =>
+    (await laravelPackage.evaluate({ ...PACKAGE_STATE, workflow, current: answersOf(workflow) }))
+      .filter((item) => item.level === 'warn')
+      .map((item) => item.title);
+  const draft = expect.stringContaining('lacks the ready_for_review type');
+
+  const reviews = await renderPackageWorkflow('', 'main', { review: true });
+  expect(await warnings(reviews)).not.toContainEqual(draft);
+  // GitHub's default types (opened, synchronize, reopened), or a list without it: a draft is never reviewed
+  const defaults = reviews.replace(/^ {2}pull_request:\n {4}types: .*\n/m, '  pull_request:\n');
+  expect(defaults).not.toContain('ready_for_review');
+  expect(await warnings(defaults)).toContainEqual(draft);
+  expect(await warnings(reviews.replace(', ready_for_review]', ']'))).toContainEqual(draft);
+  // Only the code review skips drafts
+  const security = await renderPackageWorkflow('', 'main', { securityReview: true });
+  expect(await warnings(security.replace(', ready_for_review]', ']'))).not.toContainEqual(draft);
+
+  // Tests that skip drafts also wait for ready_for_review, even without the code review
+  // The file setup writes has it: package.yml's example lists no types
+  const written = await renderPackageWorkflow('', 'main', { drafts: false });
+  expect(eventTypes(written, 'pull_request')).toContain('ready_for_review');
+  expect(await warnings(written)).not.toContainEqual(expect.stringContaining('ready_for_review type'));
+  const noDrafts = written.replace(', ready_for_review]', ']');
+  expect(await warnings(noDrafts)).toContainEqual(expect.stringContaining('the tests wait for its next push'));
+  expect(await warnings(noDrafts.replace('reopened]', 'reopened, ready_for_review]'))).not.toContainEqual(
+    expect.stringContaining('ready_for_review type'),
+  );
 });
 
 test('writes typecheck and js-tests in a package only when off, and keeps them when not asked', async () => {

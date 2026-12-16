@@ -391,6 +391,7 @@ test('reads only what a package workflow file can say', () => {
     language: 'pt-BR',
     extraInstructions: undefined,
     apiCheck: false,
+    drafts: undefined,
     js: undefined,
     typecheck: undefined,
     jsTests: undefined,

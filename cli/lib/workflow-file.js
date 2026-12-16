@@ -209,6 +209,44 @@ export function triggerEvents(content) {
 }
 
 /**
+ * The content without the given events of its `on:` block (each event's line and the lines indented below it), for a
+ * block written one event per line, as the examples are.
+ */
+export function withoutEvents(content, events) {
+  const lines = lf(content).split('\n');
+  const on = lines.findIndex((line) => /^(?:on|'on'|"on"):[ \t]*$/.test(line));
+  if (on === -1) return content;
+  const kept = [];
+  let dropping = false;
+  for (const [index, line] of lines.entries()) {
+    const event = index > on ? /^ {2}([\w-]+):/.exec(line) : null;
+    if (event) dropping = events.includes(event[1]);
+    else if (dropping && !/^ {4}/.test(line)) dropping = false;
+    if (!dropping) kept.push(line);
+  }
+  return kept.join('\n');
+}
+
+/**
+ * The activity types an event of the `on:` block lists (`types: [opened, ...]`), or null when it lists none, so it runs
+ * on GitHub's default types, or is not there.
+ */
+export function eventTypes(content, event) {
+  const text = lf(content);
+  const on = /^(?:on|'on'|"on"):[ \t]*$/m.exec(text);
+  if (!on) return null;
+  const triggers = text.slice(on.index + on[0].length + 1).split(/^[^\s#]/m)[0];
+  const block = new RegExp(`^ {2}${event}:[^\\n]*\\n((?: {4}.*\\n?)*)`, 'm').exec(triggers);
+  const types = block && /^ {4}types:[ \t]*\[([^\]]*)\]/m.exec(block[1]);
+  return types
+    ? types[1]
+        .split(',')
+        .map((type) => scalar(type.trim()))
+        .filter(Boolean)
+    : null;
+}
+
+/**
  * The permissions the workflow grants its jobs (the top-level `permissions:`), as { scope: 'read' | 'write' | 'none' },
  * { '*': level } for read-all or write-all, or null without one (the repository's default, which the file does not
  * say).
