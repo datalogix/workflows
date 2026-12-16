@@ -196,7 +196,7 @@ const setupFlags = {
   lint: 'none',
   'test-command': 'none',
   database: 'sqlite',
-  layers: 'review,security-review,risk-gate,fix-ci',
+  layers: 'claude,review,security-review,risk-gate,fix-ci',
   solo: true,
   'code-owners': '@ana',
 };
@@ -436,11 +436,11 @@ describe('setup steps', () => {
     expect((await prompt('incidents', { incidents: false })).initialValue).toBe(false);
     expect((await prompt('incidents', null)).initialValue).toBe(true);
     // A layer turned off in the file stays unchecked
-    expect((await prompt('layers', { securityReview: false, fixCi: false })).initialValues).toStrictEqual([
-      'review',
-      'risk-gate',
-    ]);
+    expect(
+      (await prompt('layers', { claude: false, securityReview: false, fixCi: false })).initialValues,
+    ).toStrictEqual(['review', 'risk-gate']);
     expect((await prompt('layers', null)).initialValues).toStrictEqual([
+      'claude',
       'review',
       'security-review',
       'risk-gate',
@@ -721,6 +721,7 @@ describe('setup steps', () => {
     stepOf('layers').then(answers);
     expect(answers).toStrictEqual({
       layers: ['review'],
+      claude: false,
       review: true,
       securityReview: false,
       riskGate: false,
@@ -730,6 +731,7 @@ describe('setup steps', () => {
 
     expect(await askSteps([stepOf('layers')], { flags: { layers: 'none' } })).toStrictEqual({
       layers: [],
+      claude: false,
       review: false,
       securityReview: false,
       riskGate: false,

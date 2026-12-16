@@ -40,6 +40,7 @@ jobs:
     #   deploy: forge
     #   production-branch: main   # also add the default branch to push.branches, e.g. [develop, main]
     #   count-author: true
+    #   claude: false   # no @claude replies and no claude or claude-plan labels
     #   github-deployments: false   # no record in the repository's Deployments
     #   security-fail-on: medium
     #   security-approval-on: medium   # an open finding needs an approval by someone other than the author

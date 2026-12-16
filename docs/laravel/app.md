@@ -39,7 +39,7 @@ Then it asks one question at a time, with a progress bar showing how many are le
 | Database for the tests (`database`): SQLite (the default, not written), or a PostgreSQL, MySQL or MariaDB server started for the tests ([Test database](app-tests.md#test-database)); `--database` answers it | always |
 | Whether the tests run the `typecheck`, `lint` and `test` scripts of `package.json` (`js`) | `package.json` has one of them |
 | Whether the tests run the typecheck (`typecheck`) and, apart, the `test` script (`js-tests`) of `package.json`; `--no-typecheck` and `--no-js-tests` answer them | that script exists and the scripts run (`js`) |
-| Claude and the risk gate on pull requests: code review, security review, risk gate and fix CI (all checked by default; each Claude workflow uses the Claude token's usage limits, and turning the security review or the risk gate off also drops its required check: setup says to run `protect` again when the ruleset still requires it) | always |
+| Claude on issues and pull requests, and the risk gate: `@claude` (replies, the `claude` and `claude-plan` labels), code review, security review, risk gate and fix CI (all checked by default; each Claude workflow uses the Claude token's usage limits, and turning the security review or the risk gate off also drops its required check: setup says to run `protect` again when the ruleset still requires it) | always |
 | Language of what is written for the team (`pt-BR` by default; written to the workflow file only when it is another) | always |
 | Whether you work alone on the project | always |
 | Human approvals a medium-risk and a high-risk pull request need (`1` each by default) | a team project with the risk gate on |

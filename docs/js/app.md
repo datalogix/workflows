@@ -31,7 +31,7 @@ It detects a JavaScript app (a `package.json` with `next` or `nuxt` among its de
 | Whether the tests run the end-to-end tests (`test:e2e`) | `package.json` has that script |
 | Whether the tests run the typecheck (`typecheck`; `--no-typecheck` answers it) | `package.json` has a `typecheck`, `types:check` or `type-check` script |
 | Lint checks: ESLint, Prettier, Stylelint (the installed ones come checked; unchecking one writes `eslint: false`, `prettier: false` or `stylelint: false`) | the [JS style check](../lint.md#eslint-prettier-and-stylelint) would run one of them |
-| Claude and the risk gate on pull requests: code review, security review, risk gate and fix CI | always |
+| Claude on issues and pull requests, and the risk gate: `@claude`, code review, security review, risk gate and fix CI | always |
 | Language of what is written for the team | always |
 | Whether you work alone on the project, and the approvals of each risk level | always (the approvals: a team project with the risk gate on) |
 | Who must approve changes to `.github/` | always |
