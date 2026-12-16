@@ -56,6 +56,15 @@ jobs:
 
 Each variant is a job named `variant: <name>`, on the newest combination of the matrix (highest PHP and Laravel, `prefer-stable`, first OS). Before `composer update` it runs `composer remove` for each package of `remove` (from `require` or `require-dev`, wherever `composer.json` has it; one it does not have fails the job) and `composer require --dev` with the packages of `require`, which can carry a version constraint (`laravel/octane:^2.0`). `require` and `remove` are space-separated lists, and a variant needs at least one of them. The tests run with the same command as the matrix (`test-command`), always without coverage. The variants are part of `all-checks`, so a failing one blocks the pull request like the matrix; an empty list (the default) runs none.
 
+Two optional keys change how a variant runs:
+
+- `args`: arguments added after the test command, e.g. `"args": "--group octane"` to run only the tests of the integration (with `composer test`, they go after `--`, so they reach Pest or PHPUnit).
+- `lowest: true`: the variant also runs on the lowest combination of the matrix (lowest PHP and Laravel, `prefer-lowest`), in a job named `variant: <name> (lowest)`, so the lowest version of the integration the package allows is tested too.
+
+```yaml
+      variants: '[{"name": "inertia", "require": "inertiajs/inertia-laravel", "args": "--group inertia", "lowest": true}]'
+```
+
 ## Browser tests
 
 Tests that drive the package in a real browser (e.g. [Pest's browser plugin](https://pestphp.com/docs/browser-testing), which uses Playwright: a Livewire component with its Alpine code) need a browser the matrix does not install, so they run apart. The package keeps them out of its default test suite (e.g. a `Browser` test suite in `phpunit.xml`, excluded from the default one) and defines a `test:browser` script in `composer.json`:
@@ -101,6 +110,13 @@ Each database is an axis of the matrix, so every combination runs once per datab
 
 Real environment variables win over the `<env>` of `phpunit.xml` (unless it has `force="true"`), so a `DB_CONNECTION=testing` or `:memory:` there needs no change, and Testbench's database config reads them. A package that picks the connection itself (e.g. `$app['config']->set('database.default', 'testing')` in `defineEnvironment` or `getEnvironmentSetUp`) must read `DB_CONNECTION` instead, e.g. `env('DB_CONNECTION', 'testing')`, or every job still runs on SQLite. The database is empty: the package's tests run their migrations (e.g. `RefreshDatabase` or `defineDatabaseMigrations`). Coverage is collected on the first database of the list, and the [variants](#variants) run on SQLite. The server version cannot be chosen yet.
 
+Every database multiplies the matrix. When the first one is enough to test the versions, `database-on: newest` runs each database after the first only once, on the newest combination (highest PHP and Laravel, `prefer-stable`, the first Linux runner of `os`), as entries added to `exclude`; the first database still runs on every combination and gets the coverage report. `matrix`, the default, runs every database on every combination.
+
+```yaml
+      database: '["sqlite", "mysql", "postgres", "mariadb"]'
+      database-on: newest
+```
+
 The servers run only on Linux runners, the only ones with services: with Windows or macOS in `os`, their combinations with a server leave the matrix (added to `exclude`, with a notice), and those runners test on SQLite. A list without `sqlite` needs a Linux runner in `os`.
 
 Setup asks for the databases when the tests run (`--database sqlite,mysql,postgres` answers it), starting from what the workflow file has, keeping its order (the first database gets the coverage report) and adding new ones last, and writes `database` unless the answer is SQLite only. A `database` it cannot read (not a JSON list, or an expression) is kept as written, and a value it does not know is dropped, each with a warning.
@@ -120,7 +136,9 @@ jobs:
       exclude: "[]"
 ```
 
-A package that still supports Laravel 11 adds it back with `laravel: '["^11.0", "^12.0", "^13.0"]'`. See all inputs in [`package`](../reference.md#package).
+A package that still supports Laravel 11 adds it back with `laravel: '["^11.0", "^12.0", "^13.0"]'`.
+
+An `exclude` entry's `laravel` stands for its major: `^13.0` also removes `^13.40`, so a package that tests the lowest minor versions it requires (`laravel: '["^12.71", "^13.40"]'`) keeps the default exclusions without repeating them. See all inputs in [`package`](../reference.md#package).
 
 ## Inputs
 
@@ -129,8 +147,9 @@ A package that still supports Laravel 11 adds it back with `laravel: '["^11.0", 
 | `php`             | `["8.2", "8.3", "8.4", "8.5", "8.6"]`                                  | PHP versions (JSON)                                                     |
 | `laravel`         | `["^12.0", "^13.0"]`                                                   | Laravel versions (JSON); `[""]` installs no framework                    |
 | `stability`       | `["prefer-lowest", "prefer-stable"]`                                   | Composer stability (JSON)                                               |
-| `exclude`         | Laravel 13 on PHP 8.2; Laravel 12 on PHP 8.6; `prefer-lowest` on PHP 8.4, 8.5 and 8.6 | Matrix exclusions (JSON)                                                |
+| `exclude`         | Laravel 13 on PHP 8.2; Laravel 12 on PHP 8.6; `prefer-lowest` on PHP 8.4, 8.5 and 8.6 | Matrix exclusions (JSON); an entry's `laravel` matches every version of its major |
 | `database`        | `["sqlite"]`                                                           | Databases (JSON): `sqlite`, `postgres`, `mysql` and `mariadb`, each server as a service; see [Databases](#databases) |
+| `database-on` | `matrix` | Where the databases after the first run: `matrix` (every combination) or `newest` (only the newest combination); see [Databases](#databases) |
 | `os`              | `["ubuntu-latest"]`                                                    | Runners (JSON)                                                          |
 | `extensions`      | `dom, curl, libxml, mbstring, zip, pcntl, pdo, sqlite, pdo_sqlite, gd` | PHP extensions                                                          |
 | `test-command`    | `composer test`, else `vendor/bin/pest`, else `vendor/bin/phpunit`     | Test command; `none` skips the matrix                                   |
@@ -144,10 +163,11 @@ A package that still supports Laravel 11 adds it back with `laravel: '["^11.0", 
 | `eslint` / `prettier` / `stylelint` | `true` | Run ESLint, Prettier (or `format:check`) and Stylelint (or `lint:css`) in the `js` job when the package installed them and no script runs them; see [ESLint, Prettier and Stylelint](../lint.md#eslint-prettier-and-stylelint) |
 | `lint-command`    | empty                                                                  | Extra lint command, run once after Pint, PHPStan and Rector             |
 | `api-check` / `api-check-version` | `false` / empty | Check the public API on pull requests (see [Public API](#public-api)); the Composer version constraint of `roave/backward-compatibility-check`, the latest when empty |
+| `drafts`          | `true`                                                                 | `false`: a draft pull request runs nothing, and the tests run once it is marked ready for review (setup asks; `--no-drafts`) |
 | `js`              | `true`                                                                 | Run the `typecheck` (or `types:check`, `type-check`), `lint` (or `check`) and `test` scripts of `package.json`, and [ESLint, Prettier and Stylelint](../lint.md#eslint-prettier-and-stylelint) when no script runs them, once, in the `js` job; see [What it does](#what-it-does) |
 | `typecheck` / `js-tests` | `true` | `false` skips the typecheck script (`typecheck`, `types:check` or `type-check`) or the `test` script of `package.json` in the `js` job, keeping the rest of the JavaScript checks |
 | `js-composer` | `false` | Install the Composer dependencies (highest PHP of the matrix, `prefer-stable`) in the `js` job before the `package.json` scripts, for scripts that read `vendor/`; see [What it does](#what-it-does) |
-| `variants`        | `[]`                                                                   | Extra test runs on the newest combination, each with a `name` and the packages to `require` and/or `remove` first (JSON); see [Variants](#variants) |
+| `variants`        | `[]`                                                                   | Extra test runs on the newest combination, each with a `name` and the packages to `require` and/or `remove` first, optional `args` for the test command and `lowest: true` to also run on the lowest combination (JSON); see [Variants](#variants) |
 | `browser`         | `true`                                                                 | Run the `test:browser` script of `composer.json` once, in the `browser` job, when it is defined; see [Browser tests](#browser-tests) |
 
 Secret: `CODECOV_TOKEN` (optional).

@@ -21,6 +21,10 @@ on:
         type: boolean
         default: true
         description: Run the test suite across the matrix and the lint checks (laravel-package-tests, without the Laravel axis for php, with the package.json scripts, or node-package-tests for js)
+      drafts:
+        type: boolean
+        default: true
+        description: Run the tests on draft pull requests; false runs them once the pull request is marked ready for review, which needs ready_for_review among the types of the workflow file's pull_request event
 
       # Passed to laravel-package-tests (and os, test-command, min-coverage, lint-command and timeout-minutes to
       # node-package-tests), with the same defaults
@@ -51,10 +55,15 @@ on:
             {"stability": "prefer-lowest", "php": "8.5"},
             {"stability": "prefer-lowest", "php": "8.6"}
           ]
+        description: 'Matrix exclusions (JSON); an entry''s laravel stands for its major, so it matches every Laravel version of the matrix with that major (^13.0 also removes ^13.40)'
       database:
         type: string
         default: '["sqlite"]'
         description: 'laravel: databases of the matrix, a JSON list of sqlite, postgres, mysql and mariadb (e.g. ["sqlite", "mysql", "postgres"]), each server as a service of its own jobs, with its connection in the DB_* variables; ignored with stack php and js, which run on SQLite'
+      database-on:
+        type: string
+        default: matrix
+        description: 'laravel: where the databases after the first run, matrix (every combination) or newest (only the newest combination: highest PHP and Laravel, prefer-stable, the first Linux runner)'
       extensions:
         type: string
         default: dom, curl, libxml, mbstring, zip, pcntl, pdo, sqlite, pdo_sqlite, gd
@@ -140,7 +149,7 @@ on:
       variants:
         type: string
         default: "[]"
-        description: 'laravel and php: JSON list of extra test runs on the newest combination of the matrix, each with a name and the packages to require (require-dev) and/or remove first, space separated, e.g. [{"name": "octane", "require": "laravel/octane"}]; empty runs none'
+        description: 'laravel and php: JSON list of extra test runs on the newest combination of the matrix, each with a name and the packages to require (require-dev) and/or remove first, space separated, e.g. [{"name": "octane", "require": "laravel/octane"}]; optional args after the test command (e.g. "--group octane") and lowest: true to also run it on the lowest combination with prefer-lowest; empty runs none'
       browser:
         type: boolean
         default: true
@@ -177,7 +186,7 @@ jobs:
   # Laravel and PHP packages share laravel-package-tests: php runs it with an empty Laravel axis ('[""]'), so no
   # framework is installed
   tests:
-    if: contains(fromJSON('["laravel", "php"]'), inputs.stack) && inputs.tests && contains(fromJSON('["push", "pull_request", "merge_group", "schedule", "workflow_dispatch"]'), github.event_name)
+    if: contains(fromJSON('["laravel", "php"]'), inputs.stack) && inputs.tests && contains(fromJSON('["push", "pull_request", "merge_group", "schedule", "workflow_dispatch"]'), github.event_name) && (inputs.drafts || !github.event.pull_request.draft)
     permissions:
       contents: read
     uses: datalogix/workflows/.github/workflows/laravel-package-tests.yml@v2
@@ -190,6 +199,7 @@ jobs:
       stability: ${{ inputs.stability }}
       exclude: ${{ inputs.exclude }}
       database: ${{ inputs.stack == 'php' && '["sqlite"]' || inputs.database }}
+      database-on: ${{ inputs.database-on }}
       extensions: ${{ inputs.extensions }}
       test-command: ${{ inputs.test-command }}
       coverage: ${{ inputs.coverage }}
@@ -215,7 +225,7 @@ jobs:
   js-tests:
     # Same name as the Laravel job: the required check is <calling job> / tests / all-checks for every stack
     name: tests
-    if: inputs.stack == 'js' && inputs.tests && contains(fromJSON('["push", "pull_request", "merge_group", "schedule", "workflow_dispatch"]'), github.event_name)
+    if: inputs.stack == 'js' && inputs.tests && contains(fromJSON('["push", "pull_request", "merge_group", "schedule", "workflow_dispatch"]'), github.event_name) && (inputs.drafts || !github.event.pull_request.draft)
     permissions:
       contents: read
     uses: datalogix/workflows/.github/workflows/node-package-tests.yml@v2

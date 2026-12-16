@@ -26,10 +26,15 @@ on:
             {"stability": "prefer-lowest", "php": "8.5"},
             {"stability": "prefer-lowest", "php": "8.6"}
           ]
+        description: 'Matrix exclusions (JSON); an entry''s laravel stands for its major, so it matches every Laravel version of the matrix with that major (^13.0 also removes ^13.40)'
       database:
         type: string
         default: '["sqlite"]'
         description: 'Databases of the matrix, a JSON list of sqlite, postgres, mysql and mariadb (e.g. ["sqlite", "mysql", "postgres"]); each server runs as a service of its own jobs (postgres 17, mysql 8.4, mariadb 11.4), and its connection reaches the tests as DB_CONNECTION, DB_HOST, DB_PORT, DB_DATABASE, DB_USERNAME and DB_PASSWORD; sqlite sets none of them, so the package keeps its own connection'
+      database-on:
+        type: string
+        default: matrix
+        description: 'Where the databases after the first run: matrix (every combination) or newest (only the newest combination of the matrix: highest PHP and Laravel, prefer-stable, the first Linux runner); the first database always runs on every combination'
       extensions:
         type: string
         default: dom, curl, libxml, mbstring, zip, pcntl, pdo, sqlite, pdo_sqlite, gd
@@ -107,7 +112,7 @@ on:
       variants:
         type: string
         default: "[]"
-        description: 'JSON list of extra test runs on the newest combination of the matrix, each with a name and the packages to require (require-dev) and/or remove first, space separated, e.g. [{"name": "octane", "require": "laravel/octane"}]; empty runs none'
+        description: 'JSON list of extra test runs on the newest combination of the matrix, each with a name and the packages to require (require-dev) and/or remove first, space separated, e.g. [{"name": "octane", "require": "laravel/octane"}]; optional args after the test command (e.g. "--group octane") and lowest: true to also run it on the lowest combination with prefer-lowest; empty runs none'
       browser:
         type: boolean
         default: true
@@ -117,10 +122,13 @@ on:
         required: false
 
 jobs:
-  # The database servers run as services, which only Linux runners have: the combinations of a server with a Windows or
-  # macOS runner leave the matrix, added to the exclude input. Only when the database list is not the default
-  databases:
-    if: inputs.test-command != 'none' && inputs.database != '["sqlite"]'
+  # The exclusions as the matrix takes them. An entry's Laravel version stands for its major, so it also matches the
+  # matrix's other versions of that major (the default's ^13.0 matches a laravel input of ^13.40): GitHub only removes
+  # combinations whose values are the same text. With database servers, which run as services that only Linux runners
+  # have, the combinations of a server with a Windows or macOS runner are added, and with database-on newest those that
+  # keep the databases after the first one on the newest combination only
+  matrix:
+    if: inputs.test-command != 'none'
 
     runs-on: ubuntu-latest
 
@@ -132,37 +140,78 @@ jobs:
       exclude: ${{ steps.exclude.outputs.exclude }}
 
     steps:
-      - name: Keep the database servers on Linux runners
+      - name: Resolve the exclusions
         id: exclude
         shell: bash
         env:
           OS: ${{ inputs.os }}
+          LARAVEL: ${{ inputs.laravel }}
+          PHP: ${{ inputs.php }}
+          STABILITY: ${{ inputs.stability }}
           DATABASE: ${{ inputs.database }}
+          DATABASE_ON: ${{ inputs.database-on }}
           EXCLUDE: ${{ inputs.exclude }}
         run: |
-          if ! servers=$(jq -c --argjson os "$OS" '
-              [$os[] | select(test("^(windows|macos)"; "i"))] as $runners
-              | [.[] | select(ascii_downcase != "sqlite")] as $servers
-              | {runners: $runners, servers: $servers, linux: (($os | length) > ($runners | length)), sqlite: (length > ($servers | length))}
-            ' <<< "$DATABASE"); then
-            echo "::error::os and database must be JSON lists, e.g. [\"ubuntu-latest\"] and [\"sqlite\", \"mysql\"]"
+          if [ "$DATABASE_ON" != matrix ] && [ "$DATABASE_ON" != newest ]; then
+            echo "::error::database-on must be matrix or newest"
             exit 1
           fi
-          if [ "$(jq '.linux or .sqlite or (.servers | length == 0)' <<< "$servers")" != true ]; then
-            echo "::error::The database servers need a Linux runner: add one to os, or sqlite to database"
+
+          # An entry whose Laravel major no version of the matrix has stays as it is (it removes nothing)
+          if ! exclude=$(jq -c --argjson laravel "$LARAVEL" '
+              def major: tostring | [scan("[0-9]+")] | first;
+              [.[] | . as $entry
+                | if has("laravel") and ((.laravel | major) != null) then
+                    [$laravel[] | select(major == ($entry.laravel | major))] as $same
+                    | if ($same | length) > 0 then $same[] | $entry + {laravel: .} else $entry end
+                  else $entry end]
+              | unique' <<< "$EXCLUDE"); then
+            echo "::error::exclude and laravel must be JSON lists, e.g. [{\"laravel\": \"^13.0\", \"php\": \"8.2\"}] and [\"^12.0\", \"^13.0\"]"
             exit 1
           fi
-          exclude=$(jq -c --argjson exclude "$EXCLUDE" '
-            $exclude + [.runners[] as $runner | .servers[] | {os: $runner, database: .}]' <<< "$servers")
-          if [ "$(jq '.runners | length' <<< "$servers")" -gt 0 ] && [ "$(jq '.servers | length' <<< "$servers")" -gt 0 ]; then
-            echo "::notice::$(jq -r '"\(.servers | join(", ")) run only on Linux runners: not on \(.runners | join(", "))"' <<< "$servers")"
+
+          if [ "$DATABASE" != '["sqlite"]' ]; then
+            if ! servers=$(jq -c --argjson os "$OS" '
+                [$os[] | select(test("^(windows|macos)"; "i"))] as $runners
+                | [.[] | select(ascii_downcase != "sqlite")] as $servers
+                | {runners: $runners, servers: $servers, linux: (($os | length) > ($runners | length)), sqlite: (length > ($servers | length))}
+              ' <<< "$DATABASE"); then
+              echo "::error::os and database must be JSON lists, e.g. [\"ubuntu-latest\"] and [\"sqlite\", \"mysql\"]"
+              exit 1
+            fi
+            if [ "$(jq '.linux or .sqlite or (.servers | length == 0)' <<< "$servers")" != true ]; then
+              echo "::error::The database servers need a Linux runner: add one to os, or sqlite to database"
+              exit 1
+            fi
+            exclude=$(jq -c --argjson exclude "$exclude" '
+              $exclude + [.runners[] as $runner | .servers[] | {os: $runner, database: .}]' <<< "$servers")
+            if [ "$(jq '.runners | length' <<< "$servers")" -gt 0 ] && [ "$(jq '.servers | length' <<< "$servers")" -gt 0 ]; then
+              echo "::notice::$(jq -r '"\(.servers | join(", ")) run only on Linux runners: not on \(.runners | join(", "))"' <<< "$servers")"
+            fi
+
+            # Each database after the first leaves every combination but the newest: one entry per value of an axis
+            # that is not the newest one (a combination matches an entry when it has all of the entry's values)
+            if [ "$DATABASE_ON" = newest ]; then
+              exclude=$(jq -c --argjson exclude "$exclude" --argjson os "$OS" --argjson php "$PHP" --argjson laravel "$LARAVEL" --argjson stability "$STABILITY" '
+                def version: tostring | gsub("[^0-9.]"; "") | split(".") | map(select(. != "") | tonumber);
+                ($php | max_by(version) | tostring) as $newest_php
+                | ($laravel | max_by(version) | tostring) as $newest_laravel
+                | ($stability | if index("prefer-stable") then "prefer-stable" else last end) as $newest_stability
+                | ([$os[] | select(test("^(windows|macos)"; "i") | not)] + $os | first) as $newest_os
+                | $exclude + [.[1:][] as $database
+                    | ($php[] | select(tostring != $newest_php) | {database: $database, php: .}),
+                      ($laravel[] | select(tostring != $newest_laravel) | {database: $database, laravel: .}),
+                      ($stability[] | select(. != $newest_stability) | {database: $database, stability: .}),
+                      ($os[] | select(. != $newest_os) | {database: $database, os: .})]
+                | unique' <<< "$DATABASE")
+            fi
           fi
           echo "exclude=$exclude" >> "$GITHUB_OUTPUT"
 
   tests:
-    # After databases, also when it was skipped (the default database list); not when it failed
-    needs: [databases]
-    if: ${{ !cancelled() && needs.databases.result != 'failure' && inputs.test-command != 'none' }}
+    # After the exclusions are resolved; not when that failed
+    needs: [matrix]
+    if: ${{ !cancelled() && needs.matrix.result != 'failure' && inputs.test-command != 'none' }}
 
     runs-on: ${{ matrix.os }}
 
@@ -185,7 +234,7 @@ jobs:
         laravel: ${{ fromJSON(inputs.laravel) }}
         stability: ${{ fromJSON(inputs.stability) }}
         database: ${{ fromJSON(inputs.database) }}
-        exclude: ${{ fromJSON(needs.databases.outputs.exclude || inputs.exclude) }}
+        exclude: ${{ fromJSON(needs.matrix.outputs.exclude || inputs.exclude) }}
 
     # SQLite, the default, leaves the name as it was without the database axis
     name: P${{ matrix.php }}${{ matrix.laravel && format(' - L{0}', matrix.laravel) || '' }} - ${{ matrix.stability }} - ${{ matrix.os }}${{ matrix.database != 'sqlite' && format(' - {0}', matrix.database) || '' }}
@@ -255,7 +304,7 @@ jobs:
           LARAVEL: ${{ inputs.laravel }}
           STABILITY: ${{ inputs.stability }}
           DATABASE: ${{ inputs.database }}
-          EXCLUDE: ${{ inputs.exclude }}
+          EXCLUDE: ${{ needs.matrix.outputs.exclude || inputs.exclude }}
           MATRIX_OS: ${{ matrix.os }}
           MATRIX_PHP: ${{ matrix.php }}
           MATRIX_LARAVEL: ${{ matrix.laravel }}
@@ -769,11 +818,42 @@ jobs:
           RUN: ${{ steps.setup.outputs.run }}
         run: $RUN test
 
-  # The test suite again with packages required or removed first: optional integrations, which the matrix never installs,
-  # or the package without one it only suggests. Once per variant, on the newest combination of the matrix, without coverage
-  variants:
+  # The runs of the variants: each on the newest combination of the matrix and, with lowest: true, also on the lowest one
+  variant-runs:
     # An empty list would make an empty matrix, which fails the run
     if: inputs.test-command != 'none' && fromJSON(inputs.variants)[0]
+
+    runs-on: ubuntu-latest
+
+    permissions: {}
+
+    timeout-minutes: 5
+
+    outputs:
+      runs: ${{ steps.runs.outputs.runs }}
+
+    steps:
+      - name: List the runs of the variants
+        id: runs
+        shell: bash
+        env:
+          VARIANTS: ${{ inputs.variants }}
+        run: |
+          if ! runs=$(jq -c '
+            if type != "array" or any(.[]; type != "object") then error("not a list of objects") else . end
+            | [.[] | (. + {run: "newest"}), (select(.lowest == true) | . + {run: "lowest"})]
+          ' <<< "$VARIANTS"); then
+            echo "::error::variants must be a JSON list of objects, e.g. [{\"name\": \"octane\", \"require\": \"laravel/octane\"}]"
+            exit 1
+          fi
+          echo "runs=$runs" >> "$GITHUB_OUTPUT"
+
+  # The test suite again with packages required or removed first: optional integrations, which the matrix never installs,
+  # or the package without one it only suggests. Once per variant, on the newest combination of the matrix (and, with
+  # lowest: true, on the lowest one), with the variant's args after the test command, without coverage
+  variants:
+    needs: [variant-runs]
+    if: inputs.test-command != 'none' && fromJSON(inputs.variants)[0] && needs.variant-runs.result == 'success'
 
     runs-on: ${{ fromJSON(inputs.os)[0] }}
 
@@ -783,15 +863,16 @@ jobs:
     timeout-minutes: ${{ inputs.timeout-minutes }}
 
     concurrency:
-      group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}-variant-${{ matrix.variant.name }}
+      group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}-variant-${{ matrix.variant.name }}-${{ matrix.variant.run }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
     strategy:
       fail-fast: false
       matrix:
-        variant: ${{ fromJSON(inputs.variants) }}
+        variant: ${{ fromJSON(needs.variant-runs.outputs.runs) }}
 
-    name: "variant: ${{ matrix.variant.name }}"
+    # The newest run keeps the name it had before lowest existed
+    name: "variant: ${{ matrix.variant.name }}${{ matrix.variant.run == 'lowest' && ' (lowest)' || '' }}"
 
     steps:
       - name: Checkout code
@@ -804,6 +885,7 @@ jobs:
           NAME: ${{ matrix.variant.name }}
           REQUIRE: ${{ matrix.variant.require }}
           REMOVE: ${{ matrix.variant.remove }}
+          RUN: ${{ matrix.variant.run }}
           PHP: ${{ inputs.php }}
           LARAVEL: ${{ inputs.laravel }}
         run: |
@@ -812,10 +894,18 @@ jobs:
             exit 1
           fi
 
-          # The newest combination, as the tests job collects coverage on (an empty Laravel axis gives no version)
-          newest='map(tostring) | max_by(gsub("[^0-9.]"; "") | split(".") | map(select(. != "") | tonumber))'
-          echo "php=$(jq -r "$newest" <<< "$PHP")" >> "$GITHUB_OUTPUT"
-          echo "laravel=$(jq -r "$newest" <<< "$LARAVEL")" >> "$GITHUB_OUTPUT"
+          # The newest combination, as the tests job collects coverage on, or with lowest the lowest PHP and Laravel with
+          # prefer-lowest (an empty Laravel axis gives no version)
+          version='gsub("[^0-9.]"; "") | split(".") | map(select(. != "") | tonumber)'
+          if [ "$RUN" = lowest ]; then
+            pick="map(tostring) | min_by($version)"
+            echo "stability=prefer-lowest" >> "$GITHUB_OUTPUT"
+          else
+            pick="map(tostring) | max_by($version)"
+            echo "stability=prefer-stable" >> "$GITHUB_OUTPUT"
+          fi
+          echo "php=$(jq -r "$pick" <<< "$PHP")" >> "$GITHUB_OUTPUT"
+          echo "laravel=$(jq -r "$pick" <<< "$LARAVEL")" >> "$GITHUB_OUTPUT"
 
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
@@ -827,7 +917,7 @@ jobs:
       - name: Cache dependencies
         uses: datalogix/workflows/.github/actions/composer-cache@v2
         with:
-          key: composer-variant-${{ runner.os }}-php-${{ steps.variant.outputs.php }}-laravel-${{ steps.variant.outputs.laravel }}-${{ matrix.variant.name }}
+          key: composer-variant-${{ runner.os }}-php-${{ steps.variant.outputs.php }}-laravel-${{ steps.variant.outputs.laravel }}-${{ steps.variant.outputs.stability }}-${{ matrix.variant.name }}
 
       - name: Install dependencies
         shell: bash
@@ -835,6 +925,7 @@ jobs:
           LARAVEL: ${{ steps.variant.outputs.laravel }}
           REQUIRE: ${{ matrix.variant.require }}
           REMOVE: ${{ matrix.variant.remove }}
+          STABILITY: ${{ steps.variant.outputs.stability }}
         run: |
           if [ -n "$LARAVEL" ]; then
             composer require "laravel/framework:$LARAVEL" --no-interaction --no-update
@@ -858,13 +949,14 @@ jobs:
             composer require $REQUIRE --dev --no-interaction --no-update
           fi
 
-          composer update --prefer-stable --prefer-dist --no-interaction
+          composer update "--$STABILITY" --prefer-dist --no-interaction
 
       # As in the tests job, always without coverage
       - name: Execute tests
         shell: bash
         env:
           TEST_COMMAND: ${{ inputs.test-command }}
+          ARGS: ${{ matrix.variant.args }}
           COMPOSER_PROCESS_TIMEOUT: 0
         run: |
           if [ -z "$TEST_COMMAND" ]; then
@@ -885,6 +977,14 @@ jobs:
             TEST_COMMAND="$TEST_COMMAND --no-coverage"
           elif [ "$TEST_COMMAND" = "composer test" ] && [[ "$script" =~ ^(@php[[:space:]]+)?(vendor/bin/)?(phpunit|pest)([[:space:]]|$) ]]; then
             TEST_COMMAND="composer test -- --no-coverage"
+          fi
+
+          # The variant's args go after the test command, e.g. --group octane to run only the tests of its integration
+          if [ -n "$ARGS" ]; then
+            if [ "$TEST_COMMAND" = "composer test" ]; then
+              TEST_COMMAND="composer test --"
+            fi
+            TEST_COMMAND="$TEST_COMMAND $ARGS"
           fi
 
           eval "$TEST_COMMAND"
@@ -982,7 +1082,7 @@ jobs:
   all-checks:
     if: always()
 
-    needs: [tests, lint, js, variants, browser]
+    needs: [tests, lint, js, variant-runs, variants, browser]
 
     runs-on: ubuntu-latest
 
@@ -996,7 +1096,7 @@ jobs:
         run: |
           echo "Results: $RESULTS"
           for result in $RESULTS; do
-            # tests is skipped with test-command none, lint when it has nothing to run, js with js false, variants without
-            # any, browser with browser false
+            # tests is skipped with test-command none, lint when it has nothing to run, js with js false, variant-runs and
+            # variants without any, browser with browser false
             [ "$result" = success ] || [ "$result" = skipped ] || exit 1
           done
