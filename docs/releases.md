@@ -1,6 +1,6 @@
 # Package releases
 
-Packages can release new versions from their commits, off by default: [`package-release`](reference.md#package-release), called by the `release` job of [`examples/package-release.yml`](../examples/package-release.yml), which setup writes when you turn releases on (`--release`). Apps release by deploying instead: see [Deploy](deploy.md).
+Packages can release new versions from their commits, off by default: [`package-release`](reference.md#package-release), called by the `release` job of [`package`](reference.md#package) with `release: true`, which setup writes when you turn releases on (`--release`). Apps release by deploying instead: see [Deploy](deploy.md).
 
 ## How it works
 
@@ -34,7 +34,7 @@ From the commits since the last tag (`vX.Y.Z` or `X.Y.Z`; the next tag keeps the
 ## What it needs
 
 - **The release GitHub App**, with **Contents: Read and write** (it commits the release branch through the API, so GitHub signs the commit) and Pull requests: read and write, installed on the package's repository: see [Organization setup, step 6](organization-setup.md#6-create-the-release-github-app). Without it, the release pull request is opened with the workflow token and runs no workflows: its required checks never report, and a protected default branch cannot merge it. `check` reports it as an error where the branch can be protected.
-- **The workflow file's `release` job** with `contents` and `pull-requests` write, and `id-token` write for npm; the tests keep `contents: read`. Setup writes it; `check` reports a job without them.
+- **`release: true`** in the workflow file, which grants `contents` and `pull-requests` write and `id-token` write (for npm) to `package`; the tests keep `contents: read`. Setup writes both; `check` reports a file without those permissions.
 - **npm (JavaScript packages)**: [trusted publishing](https://docs.npmjs.com/trusted-publishers), with no long-lived token. On npmjs.com, add a trusted publisher to the package: GitHub Actions, this repository, workflow `datalogix.yml`. It can only be set up for a package that exists: publish the first version by hand, or store an `NPM_TOKEN` secret (setup asks), which is then used instead. `package.json`'s `repository` must be this repository, or npm refuses the provenance; `check` warns.
 
 ## Things to know

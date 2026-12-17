@@ -1,6 +1,6 @@
 # JavaScript library tests
 
-The `tests` job of [`package`](../reference.md#package) calls `node-package-tests` when `stack` is `js`. Its check `pipeline / tests / all-checks` is required by the branch ruleset.
+The `tests` job of [`package`](../reference.md#package) calls `node-package-tests` when `stack` is `js`. Its check `pipeline / tests / tests` is required by the branch ruleset.
 
 The checks are the library's own `package.json` scripts, so CI, your machine and Claude run them the same way. The package manager comes from the lockfile: `pnpm-lock.yaml` (pnpm, through Corepack), `yarn.lock` (Yarn) or `package-lock.json` (npm, with `npm ci`); without a lockfile, or with bun's, `npm install`, with a warning, since nothing pins the versions.
 
@@ -8,7 +8,7 @@ The checks are the library's own `package.json` scripts, so CI, your machine and
 | --- | --- |
 | Tests, on each Node version of `node` and each runner of `os` | The `test` script (`test-command` runs another command; `none` skips it). Without a `test` script, or with the one `npm init` writes, nothing runs and the job says so. On the first runner of `os`, the coverage must reach `min-coverage` (see [Minimum coverage](../coverage.md)); without tests, that check fails unless `min-coverage` is 0 |
 | Lint, once, on the Node version of `.nvmrc` or `.node-version` (the current LTS otherwise) | The `typecheck` (or `types:check`, `type-check`), `lint` (or `check`) and `build` scripts that exist, [ESLint, Prettier and Stylelint](../lint.md#eslint-prettier-and-stylelint) when the project installed them and no script runs them, then `lint-command`. The typecheck and lint scripts must only check: the job fails when they change a tracked file (see [Lint](../lint.md)). Each runs even when an earlier one failed, so one run reports every failure. Then the audit: `pnpm audit --audit-level high`, `npm audit --audit-level=high` or `yarn audit --level high` (Yarn 1; `yarn npm audit --recursive --severity high` from Yarn 2), only on pull requests that change the lockfile and on scheduled and manual runs |
-| `all-checks` | The required check: fails when either job failed |
+| `all-checks` (check `tests`) | The required check: fails when either job failed |
 
 ## Inputs
 

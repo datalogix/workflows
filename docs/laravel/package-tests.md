@@ -1,6 +1,6 @@
 # Laravel package tests
 
-The `tests` job of [`package`](../reference.md#package) calls `laravel-package-tests`, and its check `pipeline / tests / all-checks` is required by the branch ruleset. Setting the package up: [Adding a Laravel package](package.md).
+The `tests` job of [`package`](../reference.md#package) calls `laravel-package-tests`, and its check `pipeline / tests / tests` is required by the branch ruleset. Setting the package up: [Adding a Laravel package](package.md).
 
 ## What it does
 
@@ -31,7 +31,7 @@ With `variants`, a `variant: <name>` job runs the tests once more per variant, o
 
 With a `test:browser` script in `composer.json`, a `browser` job runs it once: see [Browser tests](#browser-tests).
 
-A new push to a pull request cancels the previous run; runs on `main` always finish. The `all-checks` job passes only when every other job (the matrix, `lint`, `js`, the variants and `browser`) passed or was skipped, so the required check does not depend on the matrix job names.
+A new push to a pull request cancels the previous run; runs on `main` always finish. The `all-checks` job (check `tests`) passes only when every other job (the matrix, `lint`, `js`, the variants and `browser`) passed or was skipped, so the required check does not depend on the matrix job names.
 
 ## Public API
 

@@ -44,7 +44,7 @@ After the first pull request shows its checks, protect the default branch from t
 npx --allow-git=root github:datalogix/workflows#v3 protect
 ```
 
-It requires pull requests and the `pipeline / tests / all-checks` check, the same check as a Laravel package, and asks whether you work alone on the library (`--solo` / `--no-solo` answers it).
+It requires pull requests and the `pipeline / tests / tests` check, the same check as a Laravel package, and asks whether you work alone on the library (`--solo` / `--no-solo` answers it).
 
 `check` checks the workflow file, the ruleset and the code owners of `.github/`. No coverage report is uploaded yet, so there is no Codecov token to set.
 

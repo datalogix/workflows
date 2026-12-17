@@ -5,7 +5,7 @@
 Repositories call the workflows with `@v3`, so changes on `main` reach them only when a release is published:
 
 1. Merge the changes into `main` and make sure `ci` passes.
-   - `ci` does not run `laravel-package-tests`, `laravel-app-tests`, `package-claude`, `package-release`, `deploy`, `release-pr`, `update-stacked` or the Claude workflows (`claude`, `claude-review`, `claude-security-review`, `claude-fix-ci`, `claude-fix-security`, `incident`): only their scripts are unit tested, and the GitHub App token path needs a real project. When they change, first point a package or project at the branch (`laravel-package-tests.yml@<branch>`: `package.yml` still calls the released `laravel-package-tests`) and open a test pull request there.
+   - `ci` does not run `laravel-package-tests`, `laravel-app-tests`, `package-release`, `deploy`, `release-pr`, `update-stacked` or the Claude workflows (`claude`, `claude-review`, `claude-security-review`, `claude-fix-ci`, `claude-fix-security`, `incident`): only their scripts are unit tested, and the GitHub App token path needs a real project. When they change, first point a package or project at the branch (`laravel-package-tests.yml@<branch>`: `package.yml` still calls the released `laravel-package-tests`) and open a test pull request there.
    - The scripts of `coverage`, `risk-gate`, `deploy`, `incident`, `js-lint`, `release-pr`, `security-review`, `workflow-file` and `write-access` live in [`.github/actions`](../.github/actions) and are unit tested by `ci`. The workflows call those actions with `@v3`, so to try a script change in a project, also point the action references in the workflow at the branch.
 2. Publish a GitHub release tagged `vX.Y.Z` (for example `v3.1.0`). The `release` workflow moves the major tag (`v3`) to it when it is the newest release of that major (a hotfix of an older minor or a re-run of an old release leaves `v3` where it is), also when a pre-release is promoted; other tag formats are rejected. Re-running it is safe.
 
@@ -30,7 +30,7 @@ Both live here and have their own README, for working on them:
 
 [`ci.yml`](../.github/workflows/ci.yml) runs on every pull request and push to `main`:
 
-- **lint**: `actionlint` on the workflows, on the examples and on `project.yml`, `package.yml` and `package-claude.yml` (pointed at the local workflows, so their inputs and secrets are checked too), `shellcheck` on the scripts of the actions, the tests of the relay, of the setup command and of the action scripts (with fake `gh`, `curl` and `sleep`), `claude plugin validate` on the marketplace and the plugin, ESLint and Prettier (`npm run lint`).
+- **lint**: `actionlint` on the workflows, on the examples and on `project.yml` and `package.yml` (pointed at the local workflows, so their inputs and secrets are checked too), `shellcheck` on the scripts of the actions, the tests of the relay, of the setup command and of the action scripts (with fake `gh`, `curl` and `sleep`), `claude plugin validate` on the marketplace and the plugin, ESLint and Prettier (`npm run lint`).
 - **setup-laravel**: creates a fresh Laravel app and runs the action across PHP, Node and package manager versions, with and without Laravel Boost, then checks the environment, starts the Boost MCP server and runs the app's tests.
 - **all-checks**: passes only when every job above passed. It is the required status check of the `main` branch protection, so it does not depend on the matrix job names.
 
