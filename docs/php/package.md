@@ -33,7 +33,7 @@ jobs:
 
 The required check is the same, `pipeline / tests / tests`, and `protect` and `check` work as for a Laravel package.
 
-Claude and the risk gate can be turned on as in a Laravel package, with the `php` plugin and the high-risk paths of a PHP package: see [Claude and the risk gate (optional)](../laravel/package.md#claude-and-the-risk-gate-optional).
+Claude and the risk gate run as in a Laravel package, with the `php` plugin and the high-risk paths of a PHP package: see [Claude and the risk gate](../laravel/package.md#claude-and-the-risk-gate).
 
 Releases (version, changelog, tag, GitHub release and npm) can be turned on as in a Laravel package: see [Package releases](../releases.md).
 

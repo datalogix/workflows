@@ -79,15 +79,32 @@ test('moves the claude and release jobs of a v2 file into the pipeline job', asy
   expect(hasJob(v3, V2_CLAUDE_JOB)).toBe(false);
   expect(hasJob(v3, V2_RELEASE_JOB)).toBe(false);
   expect(v3).toContain('package.yml@v3');
+  // The layers v2 had off by default and the file left off are written off: v3 turns them on by default
   expect(parseInputs(v3)).toStrictEqual({
     pint: 'false',
-    language: 'en',
     claude: 'true',
+    review: 'false',
+    'security-review': 'false',
     'risk-gate': 'true',
+    'fix-security': 'false',
+    language: 'en',
     model: 'sonnet',
     release: 'true',
   });
-  expect(answersOf(v3)).toMatchObject({ claude: true, riskGate: true, release: true, language: 'en' });
+  expect(answersOf(v3)).toMatchObject({
+    claude: true,
+    review: false,
+    securityReview: false,
+    riskGate: true,
+    fixSecurity: false,
+    release: true,
+    language: 'en',
+  });
+  // Answered, only the layers that are off are written
+  const answered = parseInputs(await renderPackageWorkflow(v2, 'main', { ...answers, review: true }));
+  expect(answered).toMatchObject({ 'security-review': 'false', 'fix-security': 'false' });
+  expect(answered).not.toHaveProperty('claude');
+  expect(answered).not.toHaveProperty('review');
   // The events of the layers that are on: claude and the risk gate
   expect(v3).toContain('  issue_comment:');
   expect(v3).toContain('  pull_request_review:');

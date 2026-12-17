@@ -2,6 +2,7 @@ import { DEFAULT_LANGUAGE } from '../../lib/claude.js';
 import { TOOL_INPUTS, toolAnswers, toolInputs } from '../../lib/tools.js';
 import {
   afterInputs,
+  callsOlderMajor,
   flagOf,
   hasJob,
   parseInputs,
@@ -22,23 +23,27 @@ export const PACKAGE_REF = 'datalogix/workflows/.github/workflows/package.yml@v3
 export const V2_CLAUDE_JOB = 'claude';
 export const V2_RELEASE_JOB = 'release';
 
-// The Claude layers and the risk gate a package turns on, by answer and input (the layers question): off by default in
-// package.yml
+// The Claude layers and the risk gate of a package, by answer and input (the layers question): on by default in
+// package.yml, as in project.yml, so only a layer that is off is written (fix-ci and fix-security run with claude)
 export const PACKAGE_LAYERS = {
   claude: 'claude',
   review: 'review',
   securityReview: 'security-review',
   riskGate: 'risk-gate',
+  fixCi: 'fix-ci',
+  fixSecurity: 'fix-security',
 };
 // The layers that run Claude, with its token, App and labels; the risk gate needs none of them
 const CLAUDE_LAYERS = ['claude', 'review', 'securityReview'];
 
-// The fix of failed tests on Claude's own pull requests: on by default in package.yml, with claude, so only a fix that
-// is off is written (fix-ci: false)
-export const FIX_CI = 'fix-ci';
-// Claude fixing the security findings of its own pull requests: off in package.yml, so only written when on, with
-// claude
-export const FIX_SECURITY = 'fix-security';
+// The layers a v2 file had off by default, which v3 turns on: setup writes them off when it moves the file to v3
+const V2_OFF = {
+  claude: 'false',
+  review: 'false',
+  'security-review': 'false',
+  'risk-gate': 'false',
+  'fix-security': 'false',
+};
 
 // The events of examples/package.yml that run each layer, beyond pull_request, which every layer and the tests
 // share: the file keeps those of the layers that are on
@@ -52,41 +57,33 @@ export const LAYER_EVENTS = {
 /** The events of examples/package.yml that no layer of the answers needs. */
 const unusedEvents = (a) => {
   const used = new Set(
-    Object.entries(LAYER_EVENTS).flatMap(([answer, events]) => (a?.[answer] === true ? events : [])),
+    Object.entries(LAYER_EVENTS).flatMap(([answer, events]) => (a?.[answer] !== false ? events : [])),
   );
   return [...new Set(Object.values(LAYER_EVENTS).flat())].filter((event) => !used.has(event));
 };
 
 /** Whether the answers turn on any Claude layer. */
-export const claudeOn = (a) => CLAUDE_LAYERS.some((answer) => a?.[answer] === true);
+export const claudeOn = (a) => CLAUDE_LAYERS.some((answer) => a?.[answer] !== false);
 
 /**
  * Answers implied by the inputs of a package's pipeline job: its stack, the tests it turns off, the public API check,
- * the package.json scripts (js), its lint and test tools, the layers it turns on (off unless the input is true), the
+ * the package.json scripts (js), its lint and test tools, the layers it turns off (on unless the input is false), the
  * releases and the team language.
  */
 export function packageAnswers(inputs) {
-  const claudeInputs = inputs;
   return {
     stack: stackOf(inputs),
     tests: flagOf(inputs.tests),
     coverage: flagOf(inputs.coverage),
-    ...Object.fromEntries(
-      Object.entries(PACKAGE_LAYERS).map(([answer, input]) => [
-        answer,
-        scalar(claudeInputs[input])?.toLowerCase() === 'true',
-      ]),
-    ),
-    fixCi: flagOf(claudeInputs[FIX_CI]),
-    keepFindings: flagOf(claudeInputs['security-keep-findings']),
-    fixSecurity: scalar(claudeInputs['fix-security'])?.toLowerCase() === 'true',
+    ...Object.fromEntries(Object.entries(PACKAGE_LAYERS).map(([answer, input]) => [answer, flagOf(inputs[input])])),
+    keepFindings: flagOf(inputs['security-keep-findings']),
     // As written: the scripts compare them exactly, so check can tell a value they reject
-    securityApprovalOn: scalar(claudeInputs['security-approval-on']) || 'none',
-    fixSecurityOn: scalar(claudeInputs['fix-security-on']) || 'high',
-    updateStacked: scalar(claudeInputs['update-stacked'])?.toLowerCase() === 'true',
+    securityApprovalOn: scalar(inputs['security-approval-on']) || 'none',
+    fixSecurityOn: scalar(inputs['fix-security-on']) || 'high',
+    updateStacked: scalar(inputs['update-stacked'])?.toLowerCase() === 'true',
     release: scalar(inputs.release)?.toLowerCase() === 'true',
-    language: scalar(claudeInputs.language) || DEFAULT_LANGUAGE,
-    extraInstructions: scalar(claudeInputs['extra-instructions']),
+    language: scalar(inputs.language) || DEFAULT_LANGUAGE,
+    extraInstructions: scalar(inputs['extra-instructions']),
     apiCheck: scalar(inputs['api-check'])?.toLowerCase() === 'true',
     drafts: flagOf(inputs.drafts),
     js: flagOf(inputs.js),
@@ -109,15 +106,17 @@ export const PACKAGE_DATABASES = ['sqlite', 'postgres', 'mysql', 'mariadb'];
 const sqliteOnly = (databases) => databases.length === 1 && databases[0] === 'sqlite';
 
 /**
- * The inputs of a v2 package's claude and release jobs, as pipeline inputs of v3: the release job turns releases on,
- * and the inputs only those jobs had (tests-result, the release job's stack) are dropped.
+ * The inputs of a v2 package's claude and release jobs, as pipeline inputs of v3: the layers v2 had off by default stay
+ * off unless its claude job turned them on, the release job turns releases on, and the inputs only those jobs had
+ * (tests-result, the release job's stack) are dropped.
  */
 export function v2Inputs(workflow = '') {
+  if (!callsOlderMajor(workflow, PACKAGE_REF)) return {};
   const claude = parseInputs(workflow, V2_CLAUDE_JOB);
   const release = parseInputs(workflow, V2_RELEASE_JOB);
   delete claude['tests-result'];
   delete release.stack;
-  return { ...release, ...claude, ...(hasJob(workflow, V2_RELEASE_JOB) ? { release: 'true' } : {}) };
+  return { ...V2_OFF, ...release, ...claude, ...(hasJob(workflow, V2_RELEASE_JOB) ? { release: 'true' } : {}) };
 }
 
 /** packageAnswers of a whole workflow file: its pipeline job's inputs, over those of the claude and release jobs of v2. */
@@ -134,18 +133,16 @@ export async function packageTemplate(branch, layers = {}) {
 function layerInputs(answers) {
   const inputs = [];
   for (const [answer, input] of Object.entries(PACKAGE_LAYERS)) {
-    // Off is package.yml's default: only a layer that is on is written
-    if (answers[answer] === true) inputs.push([input, 'true']);
+    // On is package.yml's default: only a layer that is off is written
+    if (answers[answer] === false) inputs.push([input, 'false']);
   }
-  if (answers.claude === true && answers.fixCi === false) inputs.push([FIX_CI, 'false']);
-  if (answers.claude === true && answers.fixSecurity === true) inputs.push([FIX_SECURITY, 'true']);
   // A solo maintainer cannot approve their own pull requests: the risk gate counts them as one approval
-  if (answers.riskGate === true && answers.solo === true) inputs.push(['count-author', 'true']);
+  if (answers.riskGate !== false && answers.solo === true) inputs.push(['count-author', 'true']);
   return inputs;
 }
 
 // The inputs of the layers question
-const LAYER_MANAGED = [...Object.values(PACKAGE_LAYERS), FIX_CI, FIX_SECURITY, 'count-author'];
+const LAYER_MANAGED = [...Object.values(PACKAGE_LAYERS), 'count-author'];
 
 /**
  * A package's workflow file: examples/package.yml with the events of the layers that are on, and the pipeline job with

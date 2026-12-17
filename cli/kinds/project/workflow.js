@@ -1,5 +1,6 @@
 import {
   afterInputs,
+  callsOlderMajor,
   flagOf,
   listOf,
   parseInputs,
@@ -55,14 +56,25 @@ export const LAYERS = {
   securityReview: 'security-review',
   riskGate: 'risk-gate',
   fixCi: 'fix-ci',
+  fixSecurity: 'fix-security',
 };
-// Claude fixing the security findings of its own pull requests: off in project.yml, so only written when on
-export const FIX_SECURITY = 'fix-security';
+// The layers a v2 file had off by default, which v3 turns on: setup writes them off when it moves the file to v3
+const V2_OFF = { 'fix-security': 'false' };
 // Defaults of the approvals inputs of project.yml
 const APPROVALS = { approvalsMedium: ['approvals-medium', '1'], approvalsHigh: ['approvals-high', '1'] };
 
+/**
+ * The inputs of a project's workflow file, with the layers a v2 file had off by default written off, so moving it to
+ * v3 turns nothing on.
+ */
+export const projectInputs = (inputs, workflow = '') => ({
+  ...(callsOlderMajor(workflow, PROJECT_REF) ? V2_OFF : {}),
+  ...inputs,
+});
+
 /** Answers implied by a project's workflow file, used as defaults when setup runs again. */
-export function projectAnswers(inputs) {
+export function projectAnswers(fileInputs, workflow = '') {
+  const inputs = projectInputs(fileInputs, workflow);
   const environments = listOf(inputs['incident-environments']);
   const types = listOf(inputs['incident-types']);
   return {
@@ -90,7 +102,6 @@ export function projectAnswers(inputs) {
     extraInstructions: scalar(inputs['extra-instructions']),
     updateStacked: scalar(inputs['update-stacked'])?.toLowerCase() === 'true',
     keepFindings: flagOf(inputs['security-keep-findings']),
-    fixSecurity: scalar(inputs['fix-security'])?.toLowerCase() === 'true',
     // As written: the scripts compare them exactly, so check can tell a value they reject
     securityApprovalOn: scalar(inputs['security-approval-on']) || 'none',
     fixSecurityOn: scalar(inputs['fix-security-on']) || 'high',
@@ -106,7 +117,7 @@ export function projectTemplate(existing, branch) {
 /** The workflow file for the given answers, keeping unmanaged inputs of the existing file. */
 export async function renderProjectWorkflow(answers, existing = '', branch = 'main') {
   const managed = {};
-  const current = parseInputs(existing);
+  const current = projectInputs(parseInputs(existing), existing);
   // An input whose question was skipped (its answer is undefined) keeps its current value
   const keep = (input) => {
     if (current[input] !== undefined) managed[input] = current[input];
@@ -118,8 +129,6 @@ export async function renderProjectWorkflow(answers, existing = '', branch = 'ma
     if (answers[answer] === undefined) keep(input);
     else if (answers[answer] === false) managed[input] = 'false';
   }
-  if (answers.fixSecurity === undefined) keep(FIX_SECURITY);
-  else if (answers.fixSecurity === true) managed[FIX_SECURITY] = 'true';
   if (answers.deploy && answers.deploy !== 'none') {
     managed.deploy = answers.deploy;
     if (answers.staging === false) managed.staging = 'false';

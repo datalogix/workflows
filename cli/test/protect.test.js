@@ -43,8 +43,10 @@ const project = async (t, answers, edit = (content) => content) =>
   folder(t, { [WORKFLOW_PATH]: edit(await renderProjectWorkflow(answers)) }, 'protect-');
 
 /** A package folder with the workflow file of examples/package.yml. */
+// The Claude layers and the risk gate off: only the tests are required; `inputs` go into its with: block
+const NO_LAYERS = { claude: false, review: false, securityReview: false, riskGate: false };
 const packageFolder = async (t, inputs = '') =>
-  folder(t, { [WORKFLOW_PATH]: `${await renderPackageWorkflow('', 'main')}${inputs}` }, 'protect-');
+  folder(t, { [WORKFLOW_PATH]: `${await renderPackageWorkflow('', 'main', NO_LAYERS)}${inputs}` }, 'protect-');
 
 const run = (
   root,
@@ -418,7 +420,7 @@ test("suggests a team for a package whose ruleset requires code owners, like set
 
 test('does not require the package check when its tests are off', async (t) => {
   const github = protectGitHub({ latest: { number: 1, names: [] } });
-  const root = await packageFolder(t, '    with:\n      tests: false\n');
+  const root = await packageFolder(t, '      tests: false\n');
   expect(await run(root, github, { flags: { yes: true, solo: true }, repository: 'datalogix/package' })).toBe(0);
   expect(requiredChecks(written(github))).toStrictEqual([]);
 });

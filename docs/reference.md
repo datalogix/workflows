@@ -9,7 +9,7 @@ The workflow projects call ([`examples/project.yml`](../examples/project.yml)). 
 | Input                                                             | Default                        | Description                                                              |
 | ----------------------------------------------------------------- | ------------------------------ | ------------------------------------------------------------------------ |
 | `stack`                                                           | `laravel`                      | Stack of the project, `laravel`, [`php`](php/app.md) (Symfony and plain PHP apps) or [`js`](js/app.md) (Next, Nuxt, Vue and React built with Vite, JavaScript libraries; another one fails the run), which picks its tests, the environment prepared for Claude, the Claude plugins (`core@datalogix` and `ci@datalogix` with `laravel@datalogix`, `php@datalogix` or `js@datalogix`) and the default high-risk paths. Deploys: `forge` and `cloud` with `laravel`, `forge` with `php`, `vercel` and `netlify` with `js` |
-| `tests` / `claude` / `review` / `security-review` / `risk-gate` / `fix-ci` | `true`                | Turn each layer on or off; `tests`, `security-review` and `risk-gate` have required checks, so run `protect` again after changing them. `claude` is [`claude`](#claude) on issues and pull requests (`@claude`, the `claude` and `claude-plan` labels); `fix-ci` and `fix-security` only run with it |
+| `tests` / `claude` / `review` / `security-review` / `risk-gate` / `fix-ci` / `fix-security` | `true`  | Turn each layer on or off; `tests`, `security-review` and `risk-gate` have required checks, so run `protect` again after changing them. `claude` is [`claude`](#claude) on issues and pull requests (`@claude`, the `claude` and `claude-plan` labels); `fix-ci` and `fix-security` only run with it |
 | `php-version` / `node-version`                                    | detected                       | Override the environment versions                                        |
 | `pint` / `phpstan` / `rector`                                     | `true`                         | Run Pint (on the files changed by the pull request, or the merge queue group; on every file on pushes, scheduled and manual runs; Blade views included with `prettier-plugin-blade` in `package.json`), PHPStan and Rector (dry run, with `rector.php`) when they are installed; see [Lint and test suite](laravel/app-tests.md#lint-and-test-suite) |
 | `eslint` / `prettier` / `stylelint`                               | `true`                         | Run ESLint, Prettier (or the `format:check` script) and Stylelint (or `lint:css`) when the project installed them and no script runs them; `false` turns one off. See [ESLint, Prettier and Stylelint](lint.md#eslint-prettier-and-stylelint) |
@@ -33,7 +33,7 @@ The workflow projects call ([`examples/project.yml`](../examples/project.yml)). 
 | `language`                                                        | `pt-BR`                        | Language of what is written for the team (issues, pull requests, comments, commits; no double quotes: `check` reports one): Claude writes in any language; the fixed texts of issues, comments, pull requests and labels exist in `pt-BR` and `en` (any value starting with `en`), other languages get `pt-BR` |
 | `security-fail-on`                                                | `high`                         | Lowest security finding severity that fails the check                    |
 | `security-keep-findings`                                          | `true`                         | Keep the security findings in the review comment, numbered, until a later review finds them resolved (see [`claude-security-review`](#claude-security-review)) |
-| `fix-security` / `fix-security-on`                                | `false` / `high`               | Claude fixes the open security findings at `fix-security-on` or above of its own pull requests, with a regression test, up to 2 fix commits; setup offers it among the layers (`--layers …,fix-security`) (see [`claude-fix-security`](#claude-fix-security)) |
+| `fix-security-on`                                                 | `high`                         | With `fix-security`, Claude fixes the open security findings at `fix-security-on` or above of its own pull requests, with a regression test, up to 2 fix commits (see [`claude-fix-security`](#claude-fix-security)) |
 | `approvals-medium` / `approvals-high`                             | `1` / `1`                      | Human approvals for medium and high risk pull requests                   |
 | `count-author`                                                    | `false`                        | Count a human author with write access as one approval (solo maintainers) |
 | `security-approval-on`                                            | `none`                         | Lowest severity of an open security finding (`none`, `high`, `medium` or `low`) that makes the risk gate require an approval by someone other than the author, even with `count-author`; the security check itself does not fail. Needs `security-keep-findings` |
@@ -84,15 +84,15 @@ The workflow packages call ([`examples/package.yml`](../examples/package.yml), s
 | `publint-version` / `attw-version` | empty | `js`, with `api-check`: npm versions of `publint` and `@arethetypeswrong/cli` (e.g. `0.3`); empty runs the latest |
 | `audit` / `node-audit` | `true` | `js`: audit the dependencies (high and critical advisories) on pull requests that change the lockfile, and on scheduled and manual runs; `false` turns it off |
 
-The Claude layers and the risk gate ([Claude and the risk gate (optional)](laravel/package.md#claude-and-the-risk-gate-optional)) and the [releases](releases.md) are off by default:
+The Claude layers and the risk gate ([Claude and the risk gate](laravel/package.md#claude-and-the-risk-gate)) are on by default, as in apps; the [releases](releases.md) are off:
 
 | Input | Default | Description |
 | --- | --- | --- |
-| `claude` | `false` | [`claude`](#claude) on issues and pull requests (`@claude`, the `claude` and `claude-plan` labels), and with `fix-ci` [`claude-fix-ci`](#claude-fix-ci) on Claude's own pull requests when the tests fail |
+| `claude` | `true` | [`claude`](#claude) on issues and pull requests (`@claude`, the `claude` and `claude-plan` labels), and with `fix-ci` [`claude-fix-ci`](#claude-fix-ci) on Claude's own pull requests when the tests fail |
 | `fix-ci` | `true` | With `claude`: Claude fixes the failed tests of its own pull requests; `false` turns off only that, keeping the rest of `claude` |
-| `review` | `false` | [`claude-review`](#claude-review) once per pull request |
-| `security-review` | `false` | [`claude-security-review`](#claude-security-review) on every push, with the required check `pipeline / security / security`; run `protect` again after changing it |
-| `risk-gate` | `false` | [`risk-gate`](#risk-gate) with the patterns of a package of the stack, and the required check `pipeline / gate / gate`; run `protect` again after changing it |
+| `review` | `true` | [`claude-review`](#claude-review) once per pull request |
+| `security-review` | `true` | [`claude-security-review`](#claude-security-review) on every push, with the required check `pipeline / security / security`; run `protect` again after changing it |
+| `risk-gate` | `true` | [`risk-gate`](#risk-gate) with the patterns of a package of the stack, and the required check `pipeline / gate / gate`; run `protect` again after changing it |
 | `release` | `false` | [`package-release`](#package-release) on pushes after the tests passed |
 | `approvals-medium` / `approvals-high` / `count-author` / `extra-high-risk-paths` / `warn-edited-migrations` | `1` / `1` / `false` / empty / `true` | As for apps, with `risk-gate` (`warn-edited-migrations`: Laravel packages only) |
 | `model` / `plan-model` / `fix-ci-model` | `opus` / `best` / `sonnet` | Models of the Claude layers, as for apps |
@@ -101,7 +101,7 @@ The Claude layers and the risk gate ([Claude and the risk gate (optional)](larav
 | `review-max-turns` | `80` | As for apps: the maximum turns of Claude's review |
 | `update-stacked` | `false` | As for apps (see [`update-stacked`](#update-stacked)) |
 | `language` | `pt-BR` | Language of what Claude writes for the team |
-| `fix-security` / `fix-security-on` | `false` / `high` | As for apps, with `claude` and `security-review` |
+| `fix-security` / `fix-security-on` | `true` / `high` | As for apps, with `claude` and `security-review` |
 | `security-fail-on` | `high` | Lowest security finding severity that fails the check (`high`, `medium`, `low` or `none`) |
 | `security-keep-findings` | `true` | As for apps, with `security-review`; the comment mentions `@claude` only with `claude` on |
 | `security-approval-on` | `none` | As for apps, with `risk-gate` and `security-review` |
@@ -252,7 +252,7 @@ Secret: `CLAUDE_CODE_OAUTH_TOKEN` (required).
 
 ## `claude-fix-security`
 
-Called by `project` and `package` with `fix-security: true`, after the security review of every push to a pull request. On Claude's own pull requests (`claude/` branches) it reads the open findings the review comment keeps (`keep-findings`) and, when one is at `fix-on` or above, runs the stack's `fix-security` command: Claude fixes each finding with a regression test (or explains why it is a false positive), commits with the `[security-fix]` tag and pushes, and the next security review checks the findings again. After `max-attempts` fix commits it stops and comments once. A pull request someone opened by hand is never changed: ask `@claude fix the security problems` there.
+Called by `project` and `package` unless `fix-security: false`, after the security review of every push to a pull request. On Claude's own pull requests (`claude/` branches) it reads the open findings the review comment keeps (`keep-findings`) and, when one is at `fix-on` or above, runs the stack's `fix-security` command: Claude fixes each finding with a regression test (or explains why it is a false positive), commits with the `[security-fix]` tag and pushes, and the next security review checks the findings again. After `max-attempts` fix commits it stops and comments once. A pull request someone opened by hand is never changed: ask `@claude fix the security problems` there.
 
 | Input | Default | Description |
 | --- | --- | --- |

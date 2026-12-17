@@ -242,8 +242,8 @@ export function promptInputItems({ warn, error }, a) {
 
 /**
  * Warnings for the security inputs that have no effect as set: fix-security and security-approval-on read the open
- * findings the security review comment keeps, so they need the security review with keep-findings (and fix-security,
- * in a package, the claude layer; security-approval-on, the risk gate). `on` gives whether each layer runs.
+ * findings the security review comment keeps, so they need the security review with keep-findings (fix-security also
+ * runs only with claude; security-approval-on needs the risk gate). `on` gives whether each layer runs.
  */
 export function securityInputItems({ warn, error }, a, on) {
   // The risk gate and the fix-security job fail on any other value: the gate is a required check
@@ -259,9 +259,9 @@ export function securityInputItems({ warn, error }, a, on) {
       );
   }
   const keeps = a?.keepFindings !== false;
-  if (a?.fixSecurity) {
+  // Without claude, nothing of Claude's runs: fix-security on (its default) is no surprise then
+  if (a?.fixSecurity !== false && on.claude) {
     const missing = [
-      ...(on.claude ? [] : ['claude: true']),
       ...(on.securityReview ? [] : ['the security review']),
       ...(keeps ? [] : ['security-keep-findings']),
     ];

@@ -23,12 +23,28 @@ vi.mock('@clack/prompts', async (importOriginal) => ({
 }));
 
 const { setup } = laravelPackage;
+// The Claude layers and the risk gate off, as the layers question answers them: the tests below that are not about the
+// layers leave out their labels, token and checks
+const NO_LAYERS = {
+  claude: false,
+  review: false,
+  securityReview: false,
+  riskGate: false,
+  fixCi: false,
+  fixSecurity: false,
+};
 
 test('writes the package workflow file and the code owners, and stores the Codecov token', async (t) => {
   const root = await tempRoot(t, 'package-');
   const state = { ...PACKAGE_STATE, defaultBranch: 'master' };
   const github = fakeGitHub();
-  const answers = { repository: 'datalogix/package', codecovToken: ' token ', solo: true, codeOwners: '@ana' };
+  const answers = {
+    ...NO_LAYERS,
+    repository: 'datalogix/package',
+    codecovToken: ' token ',
+    solo: true,
+    codeOwners: '@ana',
+  };
 
   const results = await runResults(setup.tasks(answers, { github, root, state }));
   expect(results.map((result) => [result.title, result.detail])).toStrictEqual([
@@ -73,7 +89,7 @@ test('asks for the code owners only of a team, and writes no CODEOWNERS without 
   expect(step.when({ solo: true }, { flags: { 'code-owners': '@ana' } })).toBe(true);
 
   const root = await tempRoot(t, 'package-');
-  const answers = { repository: 'datalogix/package', solo: true };
+  const answers = { ...NO_LAYERS, repository: 'datalogix/package', solo: true };
   const results = await runResults(setup.tasks(answers, { github: fakeGitHub(), root, state: PACKAGE_STATE }));
   expect(results.map((result) => result.title)).toStrictEqual(['Workflow file .github/workflows/datalogix.yml']);
 });
@@ -100,7 +116,7 @@ test('asks for the Codecov token only when the package uploads coverage and cann
 test('tells to protect the package only without a ruleset, or when it differs from the solo answer', () => {
   const protect = (answers, ruleset) =>
     setup
-      .nextSteps(answers, { results: [], state: { ...PACKAGE_STATE, ruleset } })
+      .nextSteps({ ...NO_LAYERS, ...answers }, { results: [], state: { ...PACKAGE_STATE, ruleset } })
       .filter((step) => step.includes('workflows#v3 protect'));
   const checks = ['pipeline / tests / tests'];
 
@@ -120,7 +136,7 @@ test('tells to protect the package only without a ruleset, or when it differs fr
 test('tells what check reports about the ruleset: a check of tests turned off, older approvals kept', () => {
   const protect = (ruleset, current = null) =>
     setup
-      .nextSteps({ solo: false }, { results: [], state: { ...PACKAGE_STATE, current, ruleset } })
+      .nextSteps({ ...NO_LAYERS, solo: false }, { results: [], state: { ...PACKAGE_STATE, current, ruleset } })
       .find((step) => step.includes('Run protect again'));
   const checks = ['pipeline / tests / tests'];
   expect(protect(rulesetBody(checks, { codeOwners: true }), { tests: false })).toContain(
@@ -156,7 +172,7 @@ test('suggests the solo answer the ruleset implies, with what it means for a pac
 test('tells to open a pull request on a protected branch', () => {
   const state = { ...PACKAGE_STATE, ruleset: rulesetBody(['pipeline / tests / tests']) };
   const results = [{ id: 'workflowFile', ok: true, detail: 'created' }];
-  const steps = setup.nextSteps({ solo: false }, { results, state });
+  const steps = setup.nextSteps({ ...NO_LAYERS, solo: false }, { results, state });
   expect(steps[0]).toContain('gh pr create --fill');
   expect(steps.at(-1)).toContain('protect --no-solo');
 });
@@ -362,10 +378,26 @@ test('asks a Laravel package for the databases of its tests, starting from the w
 const ALL_ON = { claude: true, review: true, securityReview: true, riskGate: true };
 const answersOf = (workflow) => workflowAnswers(parseInputs(workflow), workflow);
 
-test('writes the layers as inputs of the pipeline job, with the events of those that are on', async () => {
+test('writes the layers as inputs of the pipeline job, only those that are off, with the events of those that are on', async () => {
   const example = await readFile(join(packageRoot, 'examples', 'package.yml'), 'utf8');
-  const off = await renderPackageWorkflow('', 'main', { claude: false, review: false, securityReview: false });
-  expect(parseInputs(off)).toStrictEqual({});
+  // Every layer on, package.yml's default: nothing written, the example's events and permissions
+  const all = await renderPackageWorkflow('', 'main', ALL_ON);
+  expect(all.slice(0, all.indexOf('jobs:'))).toBe(example.slice(0, example.indexOf('jobs:')));
+  expect(parseInputs(all)).toStrictEqual({});
+  // Not written is on, as in project.yml: the answers leave it undefined
+  expect(answersOf(all)).toMatchObject({ claude: undefined, review: undefined, securityReview: undefined });
+  expect(await renderPackageWorkflow('', 'main')).toBe(all);
+
+  const off = await renderPackageWorkflow('', 'main', NO_LAYERS);
+  expect(parseInputs(off)).toStrictEqual({
+    claude: 'false',
+    review: 'false',
+    'security-review': 'false',
+    'risk-gate': 'false',
+    'fix-ci': 'false',
+    'fix-security': 'false',
+  });
+  expect(answersOf(off)).toMatchObject(NO_LAYERS);
   expect(triggerEvents(off)).not.toContain('issue_comment');
   // package.yml's jobs ask for these whatever is on, so the file grants them
   expect(grantedPermissions(off)).toStrictEqual({
@@ -376,45 +408,39 @@ test('writes the layers as inputs of the pipeline job, with the events of those 
     'id-token': 'write',
   });
 
-  // Every layer on: the example's events and permissions
-  const all = await renderPackageWorkflow('', 'main', ALL_ON);
-  expect(all.slice(0, all.indexOf('jobs:'))).toBe(example.slice(0, example.indexOf('jobs:')));
-  expect(parseInputs(all)).toStrictEqual({
-    claude: 'true',
-    review: 'true',
-    'security-review': 'true',
-    'risk-gate': 'true',
-  });
-  expect(answersOf(all)).toMatchObject(ALL_ON);
-
-  const on = await renderPackageWorkflow('', 'main', {
+  const some = await renderPackageWorkflow('', 'main', {
     stack: 'php',
-    claude: true,
     review: false,
-    securityReview: true,
+    riskGate: false,
     language: 'en',
   });
-  expect(parseInputs(on)).toStrictEqual({ stack: 'php', claude: 'true', 'security-review': 'true', language: 'en' });
-  expect(answersOf(on)).toMatchObject({ claude: true, review: false, securityReview: true, language: 'en' });
+  expect(parseInputs(some)).toStrictEqual({ stack: 'php', review: 'false', 'risk-gate': 'false', language: 'en' });
+  expect(answersOf(some)).toMatchObject({
+    claude: undefined,
+    review: false,
+    securityReview: undefined,
+    riskGate: false,
+  });
 
-  // Not asked (no layer answer): kept, with the other inputs; turned off: gone, with their events
-  const tuned = on.replace('      language: en', '      language: en\n      model: sonnet');
-  expect(parseInputs(await renderPackageWorkflow(tuned, 'main', { claude: true }))).toMatchObject({
-    claude: 'true',
+  // Not asked (no layer answer): kept, with the other inputs; turned on again: the line goes away
+  const tuned = some.replace('      language: en', '      language: en\n      model: sonnet');
+  expect(await renderPackageWorkflow(tuned, 'main', {})).toBe(tuned);
+  expect(parseInputs(await renderPackageWorkflow(tuned, 'main', { claude: false }))).toStrictEqual({
+    stack: 'php',
+    claude: 'false',
+    language: 'en',
     model: 'sonnet',
   });
-  const removed = await renderPackageWorkflow(tuned, 'main', { claude: false, securityReview: false });
-  expect(parseInputs(removed)).toStrictEqual({ stack: 'php', language: 'en', model: 'sonnet' });
-  expect(triggerEvents(removed)).not.toContain('issue_comment');
-  expect(await renderPackageWorkflow(tuned, 'main', {})).toBe(tuned);
+  expect(parseInputs(await renderPackageWorkflow(tuned, 'main', ALL_ON))).toStrictEqual({
+    stack: 'php',
+    language: 'en',
+    model: 'sonnet',
+  });
 
   // Another question keeps the layers
-  expect(parseInputs(await renderPackageWorkflow(all, 'main', { apiCheck: true }))).toStrictEqual({
+  expect(parseInputs(await renderPackageWorkflow(off, 'main', { apiCheck: true }))).toStrictEqual({
     'api-check': 'true',
-    claude: 'true',
-    review: 'true',
-    'security-review': 'true',
-    'risk-gate': 'true',
+    ...parseInputs(off),
   });
 });
 
@@ -422,49 +448,65 @@ test('writes only the events of the layers that are on', async () => {
   const eventsOf = async (answers, existing = '') =>
     triggerEvents(await renderPackageWorkflow(existing, 'main', answers));
   const base = ['pull_request', 'push', 'merge_group', 'workflow_dispatch'];
+  const claudeEvents = ['issues', 'issue_comment', 'pull_request_review_comment', 'pull_request_review'];
 
   // The reviews run on pull requests only; ready_for_review gets a draft its code review once it is ready
-  const reviews = await renderPackageWorkflow('', 'main', { review: true, securityReview: true });
+  const reviews = await renderPackageWorkflow('', 'main', { ...NO_LAYERS, review: true, securityReview: true });
   expect(triggerEvents(reviews)).toStrictEqual(base);
   expect(eventTypes(reviews, 'pull_request')).toContain('ready_for_review');
   // The risk gate also counts reviews; @claude needs the issues and comments
-  expect(await eventsOf({ riskGate: true })).toStrictEqual(['pull_request_review', ...base]);
-  expect(await eventsOf({ claude: true })).toStrictEqual([
-    'issues',
-    'issue_comment',
-    'pull_request_review_comment',
-    'pull_request_review',
-    ...base,
-  ]);
+  expect(await eventsOf({ ...NO_LAYERS, riskGate: true })).toStrictEqual(['pull_request_review', ...base]);
+  expect(await eventsOf({ ...NO_LAYERS, claude: true })).toStrictEqual([...claudeEvents, ...base]);
+  expect(await eventsOf({})).toStrictEqual([...claudeEvents, ...base]);
 
-  // Not asked: the events of the layers the existing claude job turns on
+  // Not asked: the events of the layers the file leaves on
   expect(await eventsOf({}, reviews)).toStrictEqual(base);
   // Turned on later: its events come back
-  expect(await eventsOf({ claude: true, review: true }, reviews)).toContain('issue_comment');
+  expect(await eventsOf({ ...NO_LAYERS, claude: true }, reviews)).toContain('issue_comment');
 });
 
-test('writes fix-ci only when it is off with claude on, and offers it among the layers', async () => {
-  const claudeInputs = async (answers) => parseInputs(await renderPackageWorkflow('', 'main', answers));
-
-  // On by default in package-claude.yml: nothing is written
-  expect(await claudeInputs({ claude: true, fixCi: true })).not.toHaveProperty('fix-ci');
-  expect(await claudeInputs({ claude: true })).not.toHaveProperty('fix-ci');
-  const off = await renderPackageWorkflow('', 'main', { claude: true, fixCi: false });
-  expect(parseInputs(off)).toMatchObject({ claude: 'true', 'fix-ci': 'false' });
-  expect(answersOf(off)).toMatchObject({ claude: true, fixCi: false });
-  // Without claude it has no effect, so it is not written
-  expect(await claudeInputs({ review: true, fixCi: false })).not.toHaveProperty('fix-ci');
-  // Turned on again: the line goes away
-  expect(parseInputs(await renderPackageWorkflow(off, 'main', { claude: true, fixCi: true }))).not.toHaveProperty(
-    'fix-ci',
-  );
+test('writes fix-ci and fix-security only when off, and offers them among the layers', async () => {
+  const inputsOf = async (answers) => parseInputs(await renderPackageWorkflow('', 'main', answers));
+  // On by default in package.yml: nothing is written
+  expect(await inputsOf({ ...ALL_ON, fixCi: true, fixSecurity: true })).toStrictEqual({});
+  const off = await renderPackageWorkflow('', 'main', { ...ALL_ON, fixCi: false, fixSecurity: false });
+  expect(parseInputs(off)).toStrictEqual({ 'fix-ci': 'false', 'fix-security': 'false' });
+  expect(answersOf(off)).toMatchObject({ claude: undefined, fixCi: false, fixSecurity: false });
+  // Turned on again: the lines go away
+  expect(parseInputs(await renderPackageWorkflow(off, 'main', ALL_ON))).toStrictEqual({});
 
   const layers = setup.steps().find((step) => step.id === 'layers');
-  expect(layers.validate('claude,fix-ci,review')).toBeUndefined();
+  expect(layers.validate('claude,fix-ci,fix-security,review')).toBeUndefined();
   expect(layers.validate('claude,fixci')).toContain('fix-ci');
-  const answers = { layers: layers.parse('claude,review') };
+  const answers = { layers: layers.parse('claude,review,fix-security') };
   await layers.then(answers);
-  expect(answers).toMatchObject({ claude: true, review: true, fixCi: false });
+  expect(answers).toMatchObject({
+    claude: true,
+    review: true,
+    securityReview: false,
+    riskGate: false,
+    fixCi: false,
+    fixSecurity: true,
+  });
+  const none = { layers: layers.parse('none') };
+  await layers.then(none);
+  expect(none).toMatchObject(NO_LAYERS);
+
+  // Every layer is suggested on, unless the file turns it off
+  const suggested = async (current) => {
+    clack.multiselect.mockClear();
+    clack.multiselect.mockResolvedValueOnce([]);
+    await layers.ask({ header: '', ctx: { state: { ...PACKAGE_STATE, current } } });
+    return clack.multiselect.mock.calls[0][0].initialValues;
+  };
+  const every = ['claude', 'review', 'security-review', 'risk-gate', 'fix-ci', 'fix-security'];
+  expect(await suggested(null)).toStrictEqual(every);
+  expect(await suggested(packageAnswers({ review: 'false', 'fix-security': 'false' }))).toStrictEqual([
+    'claude',
+    'security-review',
+    'risk-gate',
+    'fix-ci',
+  ]);
 });
 
 test('asks the language and the Claude token with a Claude layer on, and reads what they need', async () => {
@@ -472,20 +514,21 @@ test('asks the language and the Claude token with a Claude layer on, and reads w
   const language = steps.find((step) => step.id === 'language');
   const token = steps.find((step) => step.id === 'claudeToken');
   const state = { ...PACKAGE_STATE };
-  expect(language.when({ claude: false, review: false, securityReview: false }, { state })).toBe(false);
-  expect(token.when({ review: true }, { state })).toBe(true);
+  expect(language.when(NO_LAYERS, { state })).toBe(false);
+  expect(language.when({ ...NO_LAYERS, review: true }, { state })).toBe(true);
+  expect(token.when({ ...NO_LAYERS, review: true }, { state })).toBe(true);
   // The organization's token is enough
-  expect(
-    token.when({ review: true }, { state: { ...state, claudeToken: { repository: false, organization: true } } }),
-  ).toBe(false);
+  const organization = { ...state, claudeToken: { repository: false, organization: true } };
+  expect(token.when({ ...NO_LAYERS, review: true }, { state: organization })).toBe(false);
 
-  // The security review and the risk gate are required checks of the claude job, only when on
-  expect(laravelPackage.requiredChecks({ current: packageAnswers({}) })).toStrictEqual(['pipeline / tests / tests']);
+  // The security review and the risk gate are required checks, unless they are off
+  const every = ['pipeline / tests / tests', 'pipeline / security / security', 'pipeline / gate / gate'];
+  expect(laravelPackage.requiredChecks({ current: packageAnswers({}) })).toStrictEqual(every);
   expect(
-    laravelPackage.requiredChecks({ current: answersOf(await renderPackageWorkflow('', 'main', ALL_ON)) }),
-  ).toStrictEqual(['pipeline / tests / tests', 'pipeline / security / security', 'pipeline / gate / gate']);
+    laravelPackage.requiredChecks({ current: answersOf(await renderPackageWorkflow('', 'main', NO_LAYERS)) }),
+  ).toStrictEqual(['pipeline / tests / tests']);
 
-  // Setup reads the labels, the Claude token and the App; so does check when a layer is on
+  // Setup reads the labels, the Claude token and the App; so does check unless every layer is off
   const github = fakeGitHub({
     hasRepositorySecret: async () => false,
     hasOrganizationSecret: async (name) => name === 'CLAUDE_CODE_OAUTH_TOKEN',
@@ -498,7 +541,11 @@ test('asks the language and the Claude token with a Claude layer on, and reads w
     claudeToken: { repository: false, organization: true },
     claudeApp: 'selected',
   });
-  expect(await read(github, { current: packageAnswers({ review: 'true' }) })).toMatchObject({ labels: ['claude'] });
+  expect(await read(github, { current: packageAnswers({}) })).toMatchObject({ labels: ['claude'] });
+  const quiet = fakeGitHub({ hasRepositorySecret: async () => false, hasOrganizationSecret: async () => false });
+  const off = packageAnswers({ claude: 'false', review: 'false', 'security-review': 'false' });
+  expect(await read(quiet, { current: off })).not.toHaveProperty('labels');
+  expect(await read(quiet, { current: null })).not.toHaveProperty('labels');
 });
 
 test('creates the labels of the layers that are on, stores the token and checks them', async (t) => {
@@ -508,7 +555,7 @@ test('creates the labels of the layers that are on, stores the token and checks 
     createLabel: async (name) => created.push(name),
     setSecret: async () => {},
   });
-  const answers = { repository: 'datalogix/lib', solo: true, claude: true, review: true, claudeToken: 'token' };
+  const answers = { repository: 'datalogix/lib', solo: true, ...ALL_ON, claudeToken: 'token' };
   const results = await runResults(laravelPackage.setup.tasks(answers, { github, root, state: PACKAGE_STATE }));
   expect(results.every((result) => result.ok)).toBe(true);
   expect(created.sort()).toStrictEqual(['claude', 'claude-plan', 'no-review']);
@@ -516,12 +563,12 @@ test('creates the labels of the layers that are on, stores the token and checks 
 
   // Off: no labels, no token
   const off = laravelPackage.setup.tasks(
-    { repository: 'datalogix/lib', solo: true },
+    { ...NO_LAYERS, repository: 'datalogix/lib', solo: true },
     { github, root, state: PACKAGE_STATE },
   );
   expect(off.map((task) => task.title)).not.toContain('Labels');
 
-  // check: the token and the App are errors only with a layer on
+  // check: the labels and the token are errors unless every Claude layer is off
   const workflow = await readFile(join(root, WORKFLOW_PATH), 'utf8');
   const titles = async (current) =>
     (await laravelPackage.evaluate({ ...PACKAGE_STATE, workflow, current })).map((item) => item.title);
@@ -531,19 +578,25 @@ test('creates the labels of the layers that are on, stores the token and checks 
   expect(await titles(answersOf(workflow))).toContainEqual(
     expect.stringContaining('CLAUDE_CODE_OAUTH_TOKEN is not available'),
   );
-  expect(await titles(packageAnswers({}))).not.toContainEqual(expect.stringContaining('CLAUDE_CODE_OAUTH_TOKEN'));
+  const noClaude = packageAnswers({ claude: 'false', review: 'false', 'security-review': 'false' });
+  expect(await titles(noClaude)).not.toContainEqual(expect.stringContaining('CLAUDE_CODE_OAUTH_TOKEN'));
 });
 
-test('turns the risk gate on as a layer that needs no Claude, counting a solo author as one approval', async () => {
-  const gate = await renderPackageWorkflow('', 'main', { riskGate: true, solo: true });
-  expect(parseInputs(gate)).toStrictEqual({ 'risk-gate': 'true', 'count-author': 'true' });
-  // A team: the author does not count
-  expect(parseInputs(await renderPackageWorkflow('', 'main', { riskGate: true, solo: false }))).toStrictEqual({
-    'risk-gate': 'true',
-  });
+test('keeps the risk gate as a layer that needs no Claude, counting a solo author as one approval', async () => {
+  const gate = { ...NO_LAYERS, riskGate: true };
+  const solo = await renderPackageWorkflow('', 'main', { ...gate, solo: true });
+  expect(parseInputs(solo)).toMatchObject({ 'count-author': 'true' });
+  expect(parseInputs(solo)).not.toHaveProperty('risk-gate');
+  // A team: the author does not count; the risk gate off: nothing to count
+  expect(parseInputs(await renderPackageWorkflow('', 'main', { ...gate, solo: false }))).not.toHaveProperty(
+    'count-author',
+  );
+  expect(parseInputs(await renderPackageWorkflow('', 'main', { ...NO_LAYERS, solo: true }))).not.toHaveProperty(
+    'count-author',
+  );
 
-  const current = answersOf(gate);
-  expect(current.riskGate).toBe(true);
+  const current = answersOf(solo);
+  expect(current.riskGate).toBeUndefined();
   expect(laravelPackage.requiredChecks({ current })).toStrictEqual([
     'pipeline / tests / tests',
     'pipeline / gate / gate',
@@ -551,8 +604,8 @@ test('turns the risk gate on as a layer that needs no Claude, counting a solo au
   // No Claude token or language for the risk gate alone
   const steps = setup.steps();
   const state = { ...PACKAGE_STATE };
-  expect(steps.find((step) => step.id === 'claudeToken').when({ riskGate: true }, { state })).toBe(false);
-  expect(steps.find((step) => step.id === 'language').when({ riskGate: true }, { state })).toBe(false);
+  expect(steps.find((step) => step.id === 'claudeToken').when(gate, { state })).toBe(false);
+  expect(steps.find((step) => step.id === 'language').when(gate, { state })).toBe(false);
 });
 
 test('writes drafts only when off, and keeps it when the question is not asked', async () => {
@@ -669,7 +722,7 @@ test('warns when the code review is on or drafts off and pull_request lacks read
       .map((item) => item.title);
   const draft = expect.stringContaining('lacks the ready_for_review type');
 
-  const reviews = await renderPackageWorkflow('', 'main', { review: true });
+  const reviews = await renderPackageWorkflow('', 'main', { ...NO_LAYERS, review: true });
   expect(await warnings(reviews)).not.toContainEqual(draft);
   // GitHub's default types (opened, synchronize, reopened), or a list without it: a draft is never reviewed
   const defaults = reviews.replace(/^ {2}pull_request:\n {4}types: .*\n/m, '  pull_request:\n');
@@ -677,12 +730,12 @@ test('warns when the code review is on or drafts off and pull_request lacks read
   expect(await warnings(defaults)).toContainEqual(draft);
   expect(await warnings(reviews.replace(', ready_for_review]', ']'))).toContainEqual(draft);
   // Only the code review skips drafts
-  const security = await renderPackageWorkflow('', 'main', { securityReview: true });
+  const security = await renderPackageWorkflow('', 'main', { ...NO_LAYERS, securityReview: true });
   expect(await warnings(security.replace(', ready_for_review]', ']'))).not.toContainEqual(draft);
 
   // Tests that skip drafts also wait for ready_for_review, even without the code review
   // The file setup writes has it: package.yml's example lists no types
-  const written = await renderPackageWorkflow('', 'main', { drafts: false });
+  const written = await renderPackageWorkflow('', 'main', { ...NO_LAYERS, drafts: false });
   expect(eventTypes(written, 'pull_request')).toContain('ready_for_review');
   expect(await warnings(written)).not.toContainEqual(expect.stringContaining('ready_for_review type'));
   const noDrafts = written.replace(', ready_for_review]', ']');
@@ -708,62 +761,62 @@ test('check warns about fix-security, security-approval-on and update-stacked wh
       .filter((item) => item.level !== 'ok')
       .map((item) => item.title);
 
-  // fix-security needs claude, the security review and the kept findings
-  expect(await titles({ 'fix-security': 'true', review: 'true' })).toContainEqual(
-    'fix-security is on, but without claude: true and the security review Claude never fixes a finding',
+  // fix-security, on by default, needs the security review and the kept findings; without claude nothing runs
+  expect(await titles({})).not.toContainEqual(expect.stringContaining('fix-security'));
+  expect(await titles({ 'security-review': 'false' })).toContainEqual(
+    'fix-security is on, but without the security review Claude never fixes a finding',
   );
-  const fixing = { claude: 'true', 'security-review': 'true', 'fix-security': 'true' };
-  expect(await titles(fixing)).not.toContainEqual(expect.stringContaining('fix-security'));
-  expect(await titles({ ...fixing, 'security-keep-findings': 'false' })).toContainEqual(
+  expect(await titles({ 'security-keep-findings': 'false' })).toContainEqual(
     'fix-security is on, but without security-keep-findings Claude never fixes a finding',
+  );
+  expect(await titles({ 'security-review': 'false', 'fix-security': 'false' })).not.toContainEqual(
+    expect.stringContaining('fix-security'),
+  );
+  expect(await titles({ claude: 'false', 'security-review': 'false' })).not.toContainEqual(
+    expect.stringContaining('fix-security'),
   );
 
   // security-approval-on needs the security review and the risk gate
-  expect(await titles({ 'security-review': 'true', 'security-approval-on': 'medium' })).toContainEqual(
+  expect(await titles({ 'risk-gate': 'false', 'security-approval-on': 'medium' })).toContainEqual(
     'security-approval-on is medium, but without the risk gate no approval is ever required for an open finding',
   );
-  expect(
-    await titles({ 'security-review': 'true', 'risk-gate': 'true', 'security-approval-on': 'medium' }),
-  ).not.toContainEqual(expect.stringContaining('security-approval-on'));
+  expect(await titles({ 'security-approval-on': 'medium' })).not.toContainEqual(
+    expect.stringContaining('security-approval-on'),
+  );
 
   // update-stacked needs the release GitHub App, read for it
-  expect(await titles({ review: 'true', 'update-stacked': 'true' })).toContainEqual(
-    expect.stringContaining('update-stacked is on'),
-  );
-  expect(await titles({ review: 'true', 'update-stacked': 'true' }, { releaseApp: true })).not.toContainEqual(
+  expect(await titles({ 'update-stacked': 'true' })).toContainEqual(expect.stringContaining('update-stacked is on'));
+  expect(await titles({ 'update-stacked': 'true' }, { releaseApp: true })).not.toContainEqual(
     expect.stringContaining('update-stacked'),
   );
 });
 
-test('offers fix-security among the package layers, written only with claude, and warns without the security review', async () => {
+test('warns in setup when fix-security is on without the security review', async () => {
   const layers = setup.steps().find((step) => step.id === 'layers');
-  expect(layers.validate('claude,fix-security')).toBeUndefined();
   const answers = { layers: layers.parse('claude,fix-security') };
   await layers.then(answers);
-  expect(answers).toMatchObject({ claude: true, fixSecurity: true, securityReview: false });
-
-  const on = await renderPackageWorkflow('', 'main', { claude: true, securityReview: true, fixSecurity: true });
-  expect(parseInputs(on)).toMatchObject({ 'fix-security': 'true' });
-  expect(answersOf(on)).toMatchObject({ fixSecurity: true });
-  // Without claude it has no effect, so it is not written
-  expect(parseInputs(await renderPackageWorkflow('', 'main', { review: true, fixSecurity: true }))).not.toHaveProperty(
-    'fix-security',
+  const state = { ...PACKAGE_STATE, defaultBranch: 'main' };
+  expect(await setup.warnings(answers, { state })).toContain(
+    'fix-security is on, but without the security review Claude never fixes a finding',
   );
-
-  const warnings = await setup.warnings(answers, { state: { ...PACKAGE_STATE, defaultBranch: 'main' } });
-  expect(warnings).toContain('fix-security is on, but without the security review Claude never fixes a finding');
+  expect(await setup.warnings({ ...answers, securityReview: true }, { state })).not.toContainEqual(
+    expect.stringContaining('fix-security'),
+  );
 });
 
 test('check rejects an extra-instructions with a double quote in a package with Claude on', async () => {
+  // The Claude items of check need a file that calls package.yml
+  const workflow = await renderPackageWorkflow('', 'main');
   const errors = async (claudeInputs) =>
-    (await laravelPackage.evaluate({ ...PACKAGE_STATE, current: packageAnswers(claudeInputs) }))
+    (await laravelPackage.evaluate({ ...PACKAGE_STATE, workflow, current: packageAnswers(claudeInputs) }))
       .filter((item) => item.level === 'error')
       .map((item) => item.title);
   const title = 'extra-instructions has a double quote, which cuts the arguments of every Claude job';
 
-  expect(await errors({ claude: 'true', 'extra-instructions': 'Prefer "Pest"' })).toContain(title);
+  expect(await errors({ 'extra-instructions': 'Prefer "Pest"' })).toContain(title);
   // With every Claude layer off, no Claude job runs
-  expect(await errors({ 'extra-instructions': 'Prefer "Pest"' })).not.toContain(title);
+  const off = { claude: 'false', review: 'false', 'security-review': 'false' };
+  expect(await errors({ ...off, 'extra-instructions': 'Prefer "Pest"' })).not.toContain(title);
 });
 
 test('check rejects a security-approval-on a package workflow does not accept', async () => {

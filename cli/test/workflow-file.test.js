@@ -56,21 +56,22 @@ test('omits the with block when every input keeps its default', async () => {
 
 test('writes the package example with the events of the layers that are on, and its commented list of optional inputs', async () => {
   const example = await readFile(new URL('../../examples/package.yml', import.meta.url), 'utf8');
-  const layers = { claude: true, review: true, securityReview: true, riskGate: true };
-  // With every layer on, its events and permissions are the example's
-  const all = await renderPackageWorkflow('', 'main', layers);
+  // With every layer on (the default), its events and permissions are the example's
+  const all = await renderPackageWorkflow('', 'main');
   expect(all.slice(0, all.indexOf('jobs:'))).toBe(example.slice(0, example.indexOf('jobs:')));
-  // Without a layer on, the events only the layers use are left out
+  expect(await renderPackageWorkflow(example, 'main')).toBe(all);
+  expect(hasChangesOutsideInputs(example, await packageTemplate('main'))).toBe(false);
+  // With every layer off, the events only the layers use are left out
+  const off = { claude: false, review: false, securityReview: false, riskGate: false };
   const minimal = withoutEvents(example, [
     'issues',
     'issue_comment',
     'pull_request_review_comment',
     'pull_request_review',
   ]);
-  expect(await renderPackageWorkflow('', 'main')).toBe(`${minimal.trimEnd()}\n`);
-  expect(await renderPackageWorkflow(example, 'main')).toBe(`${minimal.trimEnd()}\n`);
-  expect(hasChangesOutsideInputs(minimal, await packageTemplate('main'))).toBe(false);
-  expect(hasChangesOutsideInputs(example, await packageTemplate('main', layers))).toBe(false);
+  const written = await renderPackageWorkflow('', 'main', off);
+  expect(written.slice(0, written.indexOf('jobs:'))).toBe(minimal.slice(0, minimal.indexOf('jobs:')));
+  expect(hasChangesOutsideInputs(written, await packageTemplate('main', off))).toBe(false);
   expect(hasInputComments(example)).toBe(false);
 });
 
@@ -124,7 +125,7 @@ test('keeps inputs it does not manage and reads answers back', async () => {
     extraInstructions: undefined,
     updateStacked: false,
     keepFindings: undefined,
-    fixSecurity: false,
+    fixSecurity: undefined,
     securityApprovalOn: 'none',
     fixSecurityOn: 'high',
     pint: undefined,
@@ -397,15 +398,14 @@ test('reads only what a package workflow file can say', () => {
     stack: 'laravel',
     tests: undefined,
     coverage: false,
-    // The Claude layers and the risk gate are off unless the file turns them on
-    claude: false,
-    review: false,
-    securityReview: false,
-    riskGate: false,
-    // On by default with claude: unknown unless the file says
+    // The Claude layers and the risk gate are on unless the file turns them off: unknown unless the file says
+    claude: undefined,
+    review: undefined,
+    securityReview: undefined,
+    riskGate: undefined,
     fixCi: undefined,
+    fixSecurity: undefined,
     keepFindings: undefined,
-    fixSecurity: false,
     securityApprovalOn: 'none',
     fixSecurityOn: 'high',
     updateStacked: false,

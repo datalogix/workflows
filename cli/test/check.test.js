@@ -489,7 +489,13 @@ test('explains that a private repository on GitHub Free cannot be protected', as
   expect(titles(items, 'error')).toStrictEqual([]);
 });
 
-const PACKAGE_WORKFLOW = await renderPackageWorkflow('', 'main');
+// The Claude layers and the risk gate off: these tests are about the tests, the ruleset and the code owners
+const PACKAGE_WORKFLOW = await renderPackageWorkflow('', 'main', {
+  claude: false,
+  review: false,
+  securityReview: false,
+  riskGate: false,
+});
 
 /** A package set up as setup leaves it; `current` is read back from its workflow file, as collectState does. */
 const packageState = (overrides = {}) => {
@@ -525,7 +531,7 @@ test('reports a package without a workflow file, or with the project one', async
 });
 
 test('reports a package ruleset that requires the checks of its tests turned off', async () => {
-  const workflow = `${PACKAGE_WORKFLOW}    with:\n      tests: false\n`;
+  const workflow = `${PACKAGE_WORKFLOW}      tests: false\n`;
   const items = await run(packageState({ workflow, ruleset: rulesetOf([PACKAGE_CHECK]) }));
   expect(titles(items, 'error')).toStrictEqual([
     'The ruleset requires pipeline / tests / tests, but that layer is off: every pull request waits for it',
@@ -591,7 +597,7 @@ test('warns about a missing Codecov token only when the package uploads coverage
         packageState({
           ruleset: rulesetOf([PACKAGE_CHECK]),
           codecovToken: false,
-          workflow: inputs ? `${PACKAGE_WORKFLOW}    with:\n      ${inputs}\n` : PACKAGE_WORKFLOW,
+          workflow: inputs ? `${PACKAGE_WORKFLOW}      ${inputs}\n` : PACKAGE_WORKFLOW,
         }),
       ),
       'warn',

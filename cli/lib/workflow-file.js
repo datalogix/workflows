@@ -401,6 +401,13 @@ export function refStatus(content, ref) {
   return { status: `v${major}` === refVersion(ref) ? 'release' : 'other-major', version };
 }
 
+/** Whether the file calls the reusable workflow `ref` at an older major (`@v2` or `@v2.1.0` for a `ref` at `@v3`). */
+export function callsOlderMajor(content, ref) {
+  const version = content ? usesRef(content, ref) : null;
+  const major = /^v(\d+)(?:\.\d+\.\d+)?$/.exec(version ?? '')?.[1];
+  return major !== undefined && Number(major) < Number(refVersion(ref).slice(1));
+}
+
 /** The version of a workflow reference: `v2` of `owner/repo/path@v2`. */
 export function refVersion(ref) {
   return ref.slice(ref.indexOf('@') + 1);

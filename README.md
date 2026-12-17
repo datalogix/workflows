@@ -4,12 +4,12 @@ Claude-powered CI/CD for Datalogix Laravel and JavaScript (Next, Nuxt, SvelteKit
 
 What each project gets:
 
-- **Claude on issues and pull requests**: it plans and implements issues, answers `@claude` and fixes failed checks (tests, Pint, PHPStan, `composer audit`, the Node audit) on its own pull requests, and, when you turn it on, the security findings of its own pull requests, with a regression test.
+- **Claude on issues and pull requests**: it plans and implements issues, answers `@claude` and fixes failed checks (tests, Pint, PHPStan, `composer audit`, the Node audit) on its own pull requests, and the security findings of its own pull requests, with a regression test.
 - **Checks on every pull request**: tests, a Claude code review (once per pull request; ask `@claude` for another), a security review that keeps its findings, numbered, until they are resolved, and a risk gate that asks for your approval when the change is risky (such as editing a migration already on the base branch), and, when you turn it on, also while a security finding is open. Optionally, a push to a pull request is merged into the pull requests stacked on it.
 - **Safe deploys**: every merge goes to staging, then production, each watched after the deploy and rolled back automatically if it goes down.
 - **Production errors as issues**: problems detected by Nightwatch, Sentry or Inspector become GitHub issues with Claude's diagnosis, and you decide to fix or roll back with a label.
 
-Packages call a `package` workflow the same way: the test matrix and, when they turn them on with an input, Claude on issues and pull requests, the code review, the security review, the risk gate and [releases](docs/releases.md) (the version from the commits, the changelog, the tag, the GitHub release and npm). Packages: Laravel packages, PHP packages without Laravel (`stack: php`, also for Symfony and plain PHP apps; only public Composer packages: the workflows pass no Composer credentials) and JavaScript or TypeScript libraries (`stack: js`).
+Packages call a `package` workflow the same way: the test matrix, Claude on issues and pull requests, the code review, the security review and the risk gate (each can be turned off with an input), and, when they turn them on, [releases](docs/releases.md) (the version from the commits, the changelog, the tag, the GitHub release and npm). Packages: Laravel packages, PHP packages without Laravel (`stack: php`, also for Symfony and plain PHP apps; only public Composer packages: the workflows pass no Composer credentials) and JavaScript or TypeScript libraries (`stack: js`).
 
 ## Requirements
 
@@ -39,7 +39,7 @@ A project set up before `org` ran misses only the relay: run `setup` again after
 
 The tests of packages require 100% coverage by default (`min-coverage`, read from the Clover report the tests write); apps show it in the job summary and fail only below a `min-coverage` they set: see [Minimum coverage](docs/coverage.md) to configure the report and the minimum.
 
-v2 stays at the `v2` tag and gets only fixes; v1 is no longer supported. To move a repository to v3, run `setup` from it: it rewrites the workflow file (a package's claude and release jobs become inputs of its single pipeline job), then run `protect`, since the required checks of packages are renamed. A repository on v1 also deletes the workflow files that call `@v1`.
+v2 stays at the `v2` tag and gets only fixes; v1 is no longer supported. To move a repository to v3, run `setup` from it: it rewrites the workflow file (a package's claude and release jobs become inputs of its single pipeline job; v3 turns every Claude layer and the risk gate on by default, so what was off in v2 is written `false`), then run `protect`, since the required checks of packages are renamed. A repository on v1 also deletes the workflow files that call `@v1`.
 
 ## How it works
 

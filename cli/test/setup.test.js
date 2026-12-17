@@ -437,7 +437,8 @@ describe('setup steps', () => {
     expect((await prompt('incidents', null)).initialValue).toBe(true);
     // A layer turned off in the file stays unchecked
     expect(
-      (await prompt('layers', { claude: false, securityReview: false, fixCi: false })).initialValues,
+      (await prompt('layers', { claude: false, securityReview: false, fixCi: false, fixSecurity: false }))
+        .initialValues,
     ).toStrictEqual(['review', 'risk-gate']);
     expect((await prompt('layers', null)).initialValues).toStrictEqual([
       'claude',
@@ -445,6 +446,7 @@ describe('setup steps', () => {
       'security-review',
       'risk-gate',
       'fix-ci',
+      'fix-security',
     ]);
     expect((await prompt('language', { language: 'en' })).initialValue).toBe('en');
     expect((await prompt('language', null)).initialValue).toBe('pt-BR');
@@ -740,18 +742,31 @@ describe('setup steps', () => {
     });
   });
 
-  test('offers fix-security among the layers, off unless the workflow file turns it on, and writes it only when on', async () => {
+  test('offers fix-security among the layers, on unless the workflow file turns it off, and writes it only when off', async () => {
     const answers = { layers: ['security-review', 'fix-security'] };
     stepOf('layers').then(answers);
     expect(answers).toMatchObject({ securityReview: true, fixSecurity: true });
     expect(stepOf('layers').validate('review,fix-security')).toBeUndefined();
 
-    const on = await renderProjectWorkflow({ securityReview: true, fixSecurity: true });
-    expect(parseInputs(on)).toMatchObject({ 'fix-security': 'true' });
-    expect(projectAnswers(parseInputs(on)).fixSecurity).toBe(true);
-    expect(parseInputs(await renderProjectWorkflow({ fixSecurity: false }, on))).not.toHaveProperty('fix-security');
+    expect(parseInputs(await renderProjectWorkflow({ fixSecurity: true }))).not.toHaveProperty('fix-security');
+    const off = await renderProjectWorkflow({ fixSecurity: false });
+    expect(parseInputs(off)).toMatchObject({ 'fix-security': 'false' });
+    expect(projectAnswers(parseInputs(off)).fixSecurity).toBe(false);
+    expect(parseInputs(await renderProjectWorkflow({ fixSecurity: true }, off))).not.toHaveProperty('fix-security');
     // Not asked: kept
+    expect(parseInputs(await renderProjectWorkflow({}, off))).toMatchObject({ 'fix-security': 'false' });
+  });
+
+  test('keeps fix-security off when it moves a v2 file to v3, which turns it on by default', async () => {
+    const v2 = (await renderProjectWorkflow({})).replace('project.yml@v3', 'project.yml@v2');
+    expect(projectAnswers(parseInputs(v2), v2).fixSecurity).toBe(false);
+    const v3 = await renderProjectWorkflow({}, v2);
+    expect(v3).toContain('project.yml@v3');
+    expect(parseInputs(v3)).toMatchObject({ 'fix-security': 'false' });
+    // Turned on in the v2 file: nothing to write
+    const on = `${v2}    with:\n      fix-security: true\n`;
     expect(parseInputs(await renderProjectWorkflow({}, on))).toMatchObject({ 'fix-security': 'true' });
+    expect(parseInputs(await renderProjectWorkflow({ fixSecurity: true }, on))).not.toHaveProperty('fix-security');
   });
 
   test('asks whether to record deploys in GitHub only when the app deploys', () => {
