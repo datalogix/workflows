@@ -39,8 +39,9 @@ const protectGitHub = ({ rulesets = [], latest = { number: 3, names: ALL }, rele
   });
 
 /** An app folder whose workflow file setup wrote for the answers. */
+// The risk gate on (off by default), so every check is required
 const project = async (t, answers, edit = (content) => content) =>
-  folder(t, { [WORKFLOW_PATH]: edit(await renderProjectWorkflow(answers)) }, 'protect-');
+  folder(t, { [WORKFLOW_PATH]: edit(await renderProjectWorkflow({ riskGate: true, ...answers })) }, 'protect-');
 
 /** A package folder with the workflow file of examples/package.yml. */
 // The Claude layers and the risk gate off: only the tests are required; `inputs` go into its with: block
@@ -264,8 +265,8 @@ test('stops when it cannot read the latest pull request', async (t) => {
 
 test('does not require the checks of layers turned off', async (t) => {
   const github = protectGitHub({ latest: { number: 4, names: ['pipeline / tests / tests'] } });
-  const root = await project(t, { deploy: 'none', solo: true, incidents: true }, (content) =>
-    content.replace('    with:\n', '    with:\n      security-review: false\n      risk-gate: false\n'),
+  const root = await project(t, { deploy: 'none', solo: true, incidents: true, riskGate: false }, (content) =>
+    content.replace('    with:\n', '    with:\n      security-review: false\n'),
   );
   expect(await run(root, github)).toBe(0);
   expect(requiredChecks(written(github))).toStrictEqual(['pipeline / tests / tests']);
@@ -273,11 +274,8 @@ test('does not require the checks of layers turned off', async (t) => {
 
 test('leaves out the status checks rule when every layer with a check is off', async (t) => {
   const github = protectGitHub({ latest: null });
-  const root = await project(t, { deploy: 'none', solo: true, incidents: true }, (content) =>
-    content.replace(
-      '    with:\n',
-      '    with:\n      tests: false\n      security-review: false\n      risk-gate: false\n',
-    ),
+  const root = await project(t, { deploy: 'none', solo: true, incidents: true, riskGate: false }, (content) =>
+    content.replace('    with:\n', '    with:\n      tests: false\n      security-review: false\n'),
   );
   expect(await run(root, github)).toBe(0);
   expect(written(github).rules).not.toContainEqual(expect.objectContaining({ type: 'required_status_checks' }));

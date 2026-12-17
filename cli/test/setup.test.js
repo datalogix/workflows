@@ -435,16 +435,26 @@ describe('setup steps', () => {
     const prompt = (id, current) => promptOf(id, { state: { current } });
     expect((await prompt('incidents', { incidents: false })).initialValue).toBe(false);
     expect((await prompt('incidents', null)).initialValue).toBe(true);
-    // A layer turned off in the file stays unchecked
+    // A layer turned off in the file stays unchecked; the risk gate, off by default, only when the file turns it on
     expect(
       (await prompt('layers', { claude: false, securityReview: false, fixCi: false, fixSecurity: false }))
         .initialValues,
+    ).toStrictEqual(['review']);
+    expect(
+      (
+        await prompt('layers', {
+          claude: false,
+          securityReview: false,
+          fixCi: false,
+          fixSecurity: false,
+          riskGate: true,
+        })
+      ).initialValues,
     ).toStrictEqual(['review', 'risk-gate']);
     expect((await prompt('layers', null)).initialValues).toStrictEqual([
       'claude',
       'review',
       'security-review',
-      'risk-gate',
       'fix-ci',
       'fix-security',
     ]);
@@ -762,10 +772,15 @@ describe('setup steps', () => {
 
   test('keeps fix-security off and the language in pt-BR when it moves a v2 file to v3, whose defaults differ', async () => {
     const v2 = (await renderProjectWorkflow({})).replace('project.yml@v3', 'project.yml@v2');
-    expect(projectAnswers(parseInputs(v2), v2)).toMatchObject({ fixSecurity: false, language: 'pt-BR' });
+    // The risk gate was on by default in v2 and is off in v3: it stays on
+    expect(projectAnswers(parseInputs(v2), v2)).toMatchObject({
+      riskGate: true,
+      fixSecurity: false,
+      language: 'pt-BR',
+    });
     const v3 = await renderProjectWorkflow({}, v2);
     expect(v3).toContain('project.yml@v3');
-    expect(parseInputs(v3)).toMatchObject({ 'fix-security': 'false', language: 'pt-BR' });
+    expect(parseInputs(v3)).toMatchObject({ 'risk-gate': 'true', 'fix-security': 'false', language: 'pt-BR' });
     // A v2 file in English stays in English, now the default
     const english = `${v2}    with:\n      language: en\n`;
     expect(parseInputs(await renderProjectWorkflow({ language: 'en' }, english))).not.toHaveProperty('language');
@@ -782,9 +797,12 @@ describe('setup steps', () => {
 
   test('asks for the approvals only in team projects with the risk gate', () => {
     const asked = (answers) => askedSteps(setupSteps(), { ...branchAnswers, ...answers });
-    expect(asked({ solo: false })).toEqual(expect.arrayContaining(['approvalsMedium', 'approvalsHigh']));
-    expect(asked({ solo: true })).not.toContain('approvalsMedium');
+    expect(asked({ solo: false, riskGate: true })).toEqual(
+      expect.arrayContaining(['approvalsMedium', 'approvalsHigh']),
+    );
+    expect(asked({ solo: true, riskGate: true })).not.toContain('approvalsMedium');
     expect(asked({ solo: false, riskGate: false })).not.toContain('approvalsHigh');
+    expect(asked({ solo: false })).not.toContain('approvalsHigh');
     expect(asked({})).toContain('layers');
   });
 

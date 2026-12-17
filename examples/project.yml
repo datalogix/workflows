@@ -39,7 +39,8 @@ jobs:
     #   php-version: "8.3"
     #   deploy: forge
     #   production-branch: main   # also add the default branch to push.branches, e.g. [develop, main]
-    #   count-author: true
+    #   risk-gate: true   # approvals by risk, with the required check pipeline / gate / gate
+    #   count-author: true   # with the risk gate: the author counts as one approval (solo maintainer)
     #   claude: false   # no @claude replies and no claude or claude-plan labels
     #   github-deployments: false   # no record in the repository's Deployments
     #   security-fail-on: medium

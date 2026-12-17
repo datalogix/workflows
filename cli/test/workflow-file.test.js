@@ -515,8 +515,10 @@ test('writes the layers, production, approvals and js inputs only when they leav
     js: false,
   };
   const content = await renderProjectWorkflow(answers);
+  // The risk gate is off by default: written when on
   expect(parseInputs(content)).toStrictEqual({
     review: 'false',
+    'risk-gate': 'true',
     'fix-ci': 'false',
     deploy: 'forge',
     production: 'manual',
@@ -540,6 +542,7 @@ test('writes the layers, production, approvals and js inputs only when they leav
     staging: true,
     production: 'auto',
     review: true,
+    riskGate: false,
     fixCi: true,
     approvalsMedium: '1',
     approvalsHigh: '1',

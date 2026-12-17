@@ -9,7 +9,7 @@ The workflow projects call ([`examples/project.yml`](../examples/project.yml)). 
 | Input                                                             | Default                        | Description                                                              |
 | ----------------------------------------------------------------- | ------------------------------ | ------------------------------------------------------------------------ |
 | `stack`                                                           | `laravel`                      | Stack of the project, `laravel`, [`php`](php/app.md) (Symfony and plain PHP apps) or [`js`](js/app.md) (Next, Nuxt, Vue and React built with Vite, JavaScript libraries; another one fails the run), which picks its tests, the environment prepared for Claude, the Claude plugins (`core@datalogix` and `ci@datalogix` with `laravel@datalogix`, `php@datalogix` or `js@datalogix`) and the default high-risk paths. Deploys: `forge` and `cloud` with `laravel`, `forge` with `php`, `vercel` and `netlify` with `js` |
-| `tests` / `claude` / `review` / `security-review` / `risk-gate` / `fix-ci` / `fix-security` | `true`  | Turn each layer on or off; `tests`, `security-review` and `risk-gate` have required checks, so run `protect` again after changing them. `claude` is [`claude`](#claude) on issues and pull requests (`@claude`, the `claude` and `claude-plan` labels); `fix-ci` and `fix-security` only run with it |
+| `tests` / `claude` / `review` / `security-review` / `risk-gate` / `fix-ci` / `fix-security` | `true` (`risk-gate`: `false`) | Turn each layer on or off; `tests`, `security-review` and `risk-gate` have required checks, so run `protect` again after changing them. `claude` is [`claude`](#claude) on issues and pull requests (`@claude`, the `claude` and `claude-plan` labels); `fix-ci` and `fix-security` only run with it |
 | `php-version` / `node-version`                                    | detected                       | Override the environment versions                                        |
 | `pint` / `phpstan` / `rector`                                     | `true`                         | Run Pint (on the files changed by the pull request, or the merge queue group; on every file on pushes, scheduled and manual runs; Blade views included with `prettier-plugin-blade` in `package.json`), PHPStan and Rector (dry run, with `rector.php`) when they are installed; see [Lint and test suite](laravel/app-tests.md#lint-and-test-suite) |
 | `eslint` / `prettier` / `stylelint`                               | `true`                         | Run ESLint, Prettier (or the `format:check` script) and Stylelint (or `lint:css`) when the project installed them and no script runs them; `false` turns one off. See [ESLint, Prettier and Stylelint](lint.md#eslint-prettier-and-stylelint) |
@@ -85,7 +85,7 @@ The workflow packages call ([`examples/package.yml`](../examples/package.yml), s
 | `publint-version` / `attw-version` | empty | `js`, with `api-check`: npm versions of `publint` and `@arethetypeswrong/cli` (e.g. `0.3`); empty runs the latest |
 | `audit` / `node-audit` | `true` | `js`: audit the dependencies (high and critical advisories) on pull requests that change the lockfile, and on scheduled and manual runs; `false` turns it off |
 
-The Claude layers and the risk gate ([Claude and the risk gate](laravel/package.md#claude-and-the-risk-gate)) are on by default, as in apps; the [releases](releases.md) are off:
+The Claude layers ([Claude and the risk gate](laravel/package.md#claude-and-the-risk-gate)) are on by default and the risk gate off, as in apps; the [releases](releases.md) are off:
 
 | Input | Default | Description |
 | --- | --- | --- |
@@ -93,7 +93,7 @@ The Claude layers and the risk gate ([Claude and the risk gate](laravel/package.
 | `fix-ci` | `true` | With `claude`: Claude fixes the failed tests of its own pull requests; `false` turns off only that, keeping the rest of `claude` |
 | `review` | `true` | [`claude-review`](#claude-review) once per pull request |
 | `security-review` | `true` | [`claude-security-review`](#claude-security-review) on every push, with the required check `pipeline / security / security`; run `protect` again after changing it |
-| `risk-gate` | `true` | [`risk-gate`](#risk-gate) with the patterns of a package of the stack, and the required check `pipeline / gate / gate`; run `protect` again after changing it |
+| `risk-gate` | `false` | [`risk-gate`](#risk-gate) with the patterns of a package of the stack, and the required check `pipeline / gate / gate`; run `protect` again after changing it |
 | `release` | `false` | [`package-release`](#package-release) on pushes after the tests passed |
 | `approvals-medium` / `approvals-high` / `count-author` / `extra-high-risk-paths` / `warn-edited-migrations` | `1` / `1` / `false` / empty / `true` | As for apps, with `risk-gate` (`warn-edited-migrations`: Laravel packages only) |
 | `model` / `plan-model` / `fix-ci-model` | `opus` / `best` / `sonnet` | Models of the Claude layers, as for apps |

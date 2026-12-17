@@ -49,7 +49,8 @@ jobs:
     #   claude: false           # no @claude, no claude or claude-plan labels and no fixes of Claude's failed tests
     #   review: false           # no Claude code review
     #   security-review: false  # no security review, nor its required check pipeline / security / security
-    #   risk-gate: false        # no risk gate, nor its required check pipeline / gate / gate
+    #   risk-gate: true         # approvals by risk, with the required check pipeline / gate / gate
+    #   count-author: true      # with the risk gate: the author counts as one approval (solo maintainer)
     #   release: true           # release pull request, tag, GitHub release and npm
     #   allowed-bots: my-app[bot]   # a GitHub App that labels issues claude may start Claude
     #   language: pt-BR         # what is written for the team; en by default

@@ -15,10 +15,15 @@ const rulesetOf = (checks = Object.values(PROJECT_CHECKS), options) => rulesetBo
 const LABELS = labelsFor(['production', 'staging']).map((label) => label.name);
 const PACKAGE_CHECK = PACKAGE_CHECKS.tests;
 
-/** State of a project whose workflow file setup wrote for the answers; `current` is read back from that file. */
+/**
+ * State of a project whose workflow file setup wrote for the answers, with the risk gate on (off by default) so every
+ * check is required; `current` is read back from that file.
+ */
 async function stateFor(answers, overrides = {}, edit = (content) => content) {
   // Pushes to the default branch run the workflow, as setup writes it
-  const workflow = edit(await renderProjectWorkflow(answers, '', overrides.defaultBranch ?? 'main'));
+  const workflow = edit(
+    await renderProjectWorkflow({ riskGate: true, ...answers }, '', overrides.defaultBranch ?? 'main'),
+  );
   return { ...APP_STATE, workflow, current: projectAnswers(parseInputs(workflow)), ...overrides };
 }
 
@@ -284,7 +289,7 @@ test('shows the Nightwatch token of a Forge environment and accepts labels in an
 
 test('requires only the checks of the layers that are on', async () => {
   const answers = { deploy: 'none', solo: true, incidents: false };
-  const riskGateOff = (content) => content.replace('    with:\n', '    with:\n      risk-gate: false\n');
+  const riskGateOff = (content) => content.replace('      risk-gate: true\n', '');
   const rulesetTitles = async (state) =>
     (await run(state))
       .filter((item) => item.level !== 'ok' && item.title.startsWith('The ruleset'))
@@ -1039,7 +1044,9 @@ test('fix-security and security-approval-on warn when the layers they read are o
     titles(
       await run(
         await stateFor({ solo: true, incidents: false }, {}, (content) =>
-          content.replace('    with:\n', `    with:\n${inputs.map((input) => `      ${input}\n`).join('')}`),
+          content
+            .replace('      risk-gate: true\n', '')
+            .replace('    with:\n', `    with:\n${inputs.map((input) => `      ${input}\n`).join('')}`),
         ),
       ),
       'warn',

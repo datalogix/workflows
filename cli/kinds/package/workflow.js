@@ -1,4 +1,5 @@
 import { DEFAULT_LANGUAGE, V2_LANGUAGE } from '../../lib/claude.js';
+import { layerOn, offByDefault } from '../../lib/state.js';
 import { TOOL_INPUTS, toolAnswers, toolInputs } from '../../lib/tools.js';
 import {
   afterInputs,
@@ -23,8 +24,8 @@ export const PACKAGE_REF = 'datalogix/workflows/.github/workflows/package.yml@v3
 export const V2_CLAUDE_JOB = 'claude';
 export const V2_RELEASE_JOB = 'release';
 
-// The Claude layers and the risk gate of a package, by answer and input (the layers question): on by default in
-// package.yml, as in project.yml, so only a layer that is off is written (fix-ci and fix-security run with claude)
+// The Claude layers and the risk gate of a package, by answer and input (the layers question), with the defaults of
+// project.yml: the Claude layers on (fix-ci and fix-security run with claude), the risk gate off
 export const PACKAGE_LAYERS = {
   claude: 'claude',
   review: 'review',
@@ -36,13 +37,12 @@ export const PACKAGE_LAYERS = {
 // The layers that run Claude, with its token, App and labels; the risk gate needs none of them
 const CLAUDE_LAYERS = ['claude', 'review', 'securityReview'];
 
-// The defaults of v2 that v3 changed (the layers it turns on, the language): setup writes them when it moves a file
-// to v3, so moving changes nothing
+// The defaults of v2 that v3 changed (the Claude layers it turns on, the language): setup writes them when it moves a
+// file to v3, so moving changes nothing
 const V2_DEFAULTS = {
   claude: 'false',
   review: 'false',
   'security-review': 'false',
-  'risk-gate': 'false',
   'fix-security': 'false',
   language: V2_LANGUAGE,
 };
@@ -58,9 +58,7 @@ export const LAYER_EVENTS = {
 
 /** The events of examples/package.yml that no layer of the answers needs. */
 const unusedEvents = (a) => {
-  const used = new Set(
-    Object.entries(LAYER_EVENTS).flatMap(([answer, events]) => (a?.[answer] !== false ? events : [])),
-  );
+  const used = new Set(Object.entries(LAYER_EVENTS).flatMap(([answer, events]) => (layerOn(a, answer) ? events : [])));
   return [...new Set(Object.values(LAYER_EVENTS).flat())].filter((event) => !used.has(event));
 };
 
@@ -135,11 +133,11 @@ export async function packageTemplate(branch, layers = {}) {
 function layerInputs(answers) {
   const inputs = [];
   for (const [answer, input] of Object.entries(PACKAGE_LAYERS)) {
-    // On is package.yml's default: only a layer that is off is written
-    if (answers[answer] === false) inputs.push([input, 'false']);
+    // Only a layer off package.yml's default is written: false for most, true for the risk gate (offByDefault)
+    if (answers[answer] === offByDefault(answer)) inputs.push([input, String(answers[answer])]);
   }
   // A solo maintainer cannot approve their own pull requests: the risk gate counts them as one approval
-  if (answers.riskGate !== false && answers.solo === true) inputs.push(['count-author', 'true']);
+  if (answers.riskGate === true && answers.solo === true) inputs.push(['count-author', 'true']);
   return inputs;
 }
 

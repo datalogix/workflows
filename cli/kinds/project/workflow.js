@@ -10,6 +10,7 @@ import {
   withInputs,
 } from '../../lib/workflow-file.js';
 import { DEFAULT_LANGUAGE, V2_LANGUAGE } from '../../lib/claude.js';
+import { offByDefault } from '../../lib/state.js';
 import { TOOL_INPUTS, toolAnswers, toolInputs } from '../../lib/tools.js';
 
 export { DEFAULT_LANGUAGE };
@@ -49,7 +50,7 @@ const MANAGED = [
   ...TOOL_INPUTS,
 ];
 
-// The Claude workflows and the risk gate a project turns off, by answer and input (the layers question)
+// The Claude workflows a project turns off and the risk gate it turns on, by answer and input (the layers question)
 export const LAYERS = {
   claude: 'claude',
   review: 'review',
@@ -59,7 +60,7 @@ export const LAYERS = {
   fixSecurity: 'fix-security',
 };
 // The defaults of v2 that v3 changed: setup writes them when it moves a file to v3, so moving changes nothing
-const V2_DEFAULTS = { 'fix-security': 'false', language: V2_LANGUAGE };
+const V2_DEFAULTS = { 'risk-gate': 'true', 'fix-security': 'false', language: V2_LANGUAGE };
 // Defaults of the approvals inputs of project.yml
 const APPROVALS = { approvalsMedium: ['approvals-medium', '1'], approvalsHigh: ['approvals-high', '1'] };
 
@@ -125,9 +126,10 @@ export async function renderProjectWorkflow(answers, existing = '', branch = 'ma
   // laravel is the default of project.yml: only another stack is written, first
   if (answers.stack === undefined) keep('stack');
   else if (answers.stack !== 'laravel') managed.stack = answers.stack;
+  // Only a layer off its default is written: false for most, true for the risk gate (offByDefault)
   for (const [answer, input] of Object.entries(LAYERS)) {
     if (answers[answer] === undefined) keep(input);
-    else if (answers[answer] === false) managed[input] = 'false';
+    else if (answers[answer] === offByDefault(answer)) managed[input] = String(answers[answer]);
   }
   if (answers.deploy && answers.deploy !== 'none') {
     managed.deploy = answers.deploy;

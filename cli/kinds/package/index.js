@@ -19,7 +19,7 @@ import {
 import { coverageItems } from '../../lib/coverage.js';
 import { codeOwnerItems, createReport, PROTECT, rulesetItems, SETUP, workflowItems } from '../../lib/evaluate.js';
 import { driftPhrases, requiresCodeOwners, rulesetDrift } from '../../lib/ruleset.js';
-import { checksOn } from '../../lib/state.js';
+import { checksOn, layerOn } from '../../lib/state.js';
 import { codeOwnersStep, repositoryStep, soloStep } from '../../lib/steps.js';
 import { NO_TESTS } from '../../lib/tools.js';
 import { changedFiles, codeOwnersTask, TASK_FILES, workflowFileTask, workflowWarnings } from '../../lib/tasks.js';
@@ -92,7 +92,7 @@ function layerNeedItems(report, state) {
     );
   const events = triggerEvents(state.workflow);
   for (const [answer, needs] of Object.entries(LAYER_NEEDS)) {
-    if (state.current?.[answer] === false || !events) continue;
+    if (!layerOn(state.current, answer) || !events) continue;
     const missing = needs.events.filter((event) => !events.includes(event));
     if (missing.length)
       report.error(
@@ -133,7 +133,7 @@ const labelsOf = (a) => [
   ...(a.review !== false ? [NO_REVIEW_LABEL] : []),
 ];
 
-/** The Claude layers of a package and its risk gate, all on unless the workflow file turns them off. */
+/** The Claude layers of a package, on unless the workflow file turns them off; its risk gate, off unless turned on. */
 const layersStep = {
   id: 'layers',
   flag: 'layers',
@@ -159,9 +159,9 @@ const layersStep = {
           { value: 'fix-ci', label: 'Fix CI', hint: "with @claude, on Claude's pull requests" },
           { value: 'fix-security', label: 'Fix security', hint: 'with @claude and the security review' },
         ],
-        // Each layer is on unless the workflow file turns it off
+        // Each layer is on unless the workflow file turns it off; the risk gate is off unless it turns it on
         initialValues: Object.entries(PACKAGE_LAYERS)
-          .filter(([answer]) => ctx.state.current?.[answer] !== false)
+          .filter(([answer]) => layerOn(ctx.state.current, answer))
           .map(([, input]) => input),
         required: false,
       }),
@@ -307,7 +307,7 @@ async function setupWarnings(answers, ctx) {
   securityInputItems({ warn: (title) => warnings.push(title), error: (title) => warnings.push(title) }, a, {
     claude: a.claude !== false,
     securityReview: a.securityReview !== false,
-    riskGate: a.riskGate !== false,
+    riskGate: layerOn(a, 'riskGate'),
   });
   return warnings;
 }
@@ -375,7 +375,7 @@ async function evaluate(stack, checks, state) {
   securityInputItems(report, state.current, {
     claude: state.current?.claude !== false,
     securityReview: state.current?.securityReview !== false,
-    riskGate: state.current?.riskGate !== false,
+    riskGate: layerOn(state.current, 'riskGate'),
   });
   releaseItems(report, state, stack);
   // The workflow file does not say whether one person maintains the package (protect asks): a missing approval rule

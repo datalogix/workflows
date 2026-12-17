@@ -6,13 +6,25 @@ import { writesClover } from './coverage.js';
 import { RULESET_NAME } from './ruleset.js';
 import { parseInputs, stackOf, WORKFLOW_PATH } from './workflow-file.js';
 
+// The layers project.yml and package.yml leave off unless the workflow file turns them on: the risk gate, which needs
+// an approval the author of a pull request cannot give (count-author: true lets a solo maintainer's count)
+const OFF_BY_DEFAULT = ['riskGate'];
+
+/** Whether a layer is on for the answers: off by default only for OFF_BY_DEFAULT, otherwise on unless false. */
+export function layerOn(answers, layer) {
+  return OFF_BY_DEFAULT.includes(layer) ? answers?.[layer] === true : answers?.[layer] !== false;
+}
+
+/** Whether project.yml and package.yml leave a layer off unless the workflow file turns it on. */
+export const offByDefault = (layer) => OFF_BY_DEFAULT.includes(layer);
+
 /**
  * Checks to require for the workflow answers, from a stack's { answer: check } map (inputs tests, security-review,
  * risk-gate). A layer turned off never reports its check, so requiring it would leave every pull request waiting.
  */
 export function checksOn(checks, current) {
   return Object.entries(checks)
-    .filter(([layer]) => current?.[layer] !== false)
+    .filter(([layer]) => layerOn(current, layer))
     .map(([, check]) => check);
 }
 

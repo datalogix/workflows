@@ -17,7 +17,7 @@ import { coverageItems } from '../../lib/coverage.js';
 import { codeOwnerItems, createReport, ORG, PROTECT, rulesetItems, SETUP, workflowItems } from '../../lib/evaluate.js';
 import { driftPhrases, includedRefs, protectsBranch, rulesetDrift } from '../../lib/ruleset.js';
 import { answersReleaseApp, releaseAppSteps, releaseAppTask } from '../../lib/release-app.js';
-import { checksOn, readOrFail } from '../../lib/state.js';
+import { checksOn, layerOn, readOrFail } from '../../lib/state.js';
 import { codeOwnersStep, repositoryStep, soloStep } from '../../lib/steps.js';
 import { changedFiles, codeOwnersTask, TASK_FILES, workflowFileTask, workflowWarnings } from '../../lib/tasks.js';
 import { bold, clack, cyan, dim, orExit, question } from '../../lib/ui.js';
@@ -639,9 +639,9 @@ function setupSteps(stack) {
               { value: 'fix-ci', label: 'Fix CI', hint: "with @claude, on Claude's pull requests" },
               { value: 'fix-security', label: 'Fix security', hint: "with @claude, on Claude's pull requests" },
             ],
-            // Each layer is on unless the workflow file turns it off
+            // Each layer is on unless the workflow file turns it off; the risk gate is off unless it turns it on
             initialValues: Object.entries(LAYERS)
-              .filter(([answer]) => ctx.state.current?.[answer] !== false)
+              .filter(([answer]) => layerOn(ctx.state.current, answer))
               .map(([, input]) => input),
             required: false,
           }),
@@ -660,7 +660,7 @@ function setupSteps(stack) {
       id,
       flag,
       validate: validApprovals,
-      when: (a) => a.riskGate !== false && a.solo === false,
+      when: (a) => a.riskGate === true && a.solo === false,
       ask: async ({ header, ctx }) =>
         orExit(
           await clack.text({
@@ -1165,7 +1165,7 @@ async function setupWarnings(stack, answers, ctx) {
   securityInputItems({ warn: (title) => warnings.push(title), error: (title) => warnings.push(title) }, a, {
     claude: true,
     securityReview: a.securityReview !== false,
-    riskGate: a.riskGate !== false,
+    riskGate: layerOn(a, 'riskGate'),
   });
   return warnings;
 }
@@ -1402,7 +1402,7 @@ async function evaluate(
   securityInputItems(report, state.current, {
     claude: state.current?.claude !== false,
     securityReview: state.current?.securityReview !== false,
-    riskGate: state.current?.riskGate !== false,
+    riskGate: layerOn(state.current, 'riskGate'),
   });
 
   // Problems as issues (on by default) or deploy markers: the monitoring service's agent must be in the app

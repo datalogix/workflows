@@ -2,11 +2,12 @@ name: package
 
 # Every workflow a Laravel package, a PHP package or a JavaScript library needs, behind a single file in the package
 # (examples/package.yml). Each job decides from the event and its input whether it applies, as in project.yml: the
-# tests, the Claude layers and the risk gate (on by default, as in project.yml) and the releases (off by default).
+# tests, the Claude layers (on by default, as in project.yml), the risk gate and the releases (off by default).
 #
-# Required checks (branch ruleset): <calling job> / tests / tests, <calling job> / security / security and <calling
-# job> / gate / gate, unless the security review or the risk gate is turned off. The tests job of each stack is named
-# tests, so the check is the same; the one of the other stack is skipped in the caller, so it never reports that check.
+# Required checks (branch ruleset): <calling job> / tests / tests, <calling job> / security / security unless the
+# security review is turned off, and <calling job> / gate / gate with the risk gate. The tests job of each stack is
+# named tests, so the check is the same; the one of the other stack is skipped in the caller, so it never reports that
+# check.
 #
 # GitHub checks the permissions of every called workflow when the run starts, even of a job that would be skipped, so
 # the package's file grants what the Claude layers and the releases need; each job below asks only for its own, and the
@@ -165,7 +166,7 @@ on:
         default: true
         description: Run the Node audit (with audit on); false turns off only this audit
 
-      # Claude and the risk gate, all on by default, as in project.yml
+      # Claude, on by default, and the risk gate, off by default, as in project.yml
       claude:
         type: boolean
         default: true
@@ -184,7 +185,7 @@ on:
         description: Claude reviews the security of each pull request and fails the check on findings of security-fail-on or higher (required check <calling job> / security / security)
       risk-gate:
         type: boolean
-        default: true
+        default: false
         description: Label pull requests by risk and require human approvals according to it (required check <calling job> / gate / gate)
       update-stacked:
         type: boolean

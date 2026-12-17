@@ -67,7 +67,8 @@ It ends with the commit to make and, without a ruleset, the `protect` command to
        #   claude: false           # no @claude, no claude or claude-plan labels and no fixes of Claude's failed tests
        #   review: false           # no Claude code review
        #   security-review: false  # no security review, nor its required check pipeline / security / security
-       #   risk-gate: false        # no risk gate, nor its required check pipeline / gate / gate
+       #   risk-gate: true         # approvals by risk, with the required check pipeline / gate / gate
+       #   count-author: true      # with the risk gate: the author counts as one approval (solo maintainer)
        #   release: true           # release pull request, tag, GitHub release and npm
        #   allowed-bots: my-app[bot]   # a GitHub App that labels issues claude may start Claude
        #   language: pt-BR         # what is written for the team; en by default
@@ -85,7 +86,7 @@ To see what is missing, run `npx --allow-git=root github:datalogix/workflows#v3 
 
 ## Claude and the risk gate
 
-Packages run three Claude layers and the risk gate, all on by default as in apps; an input of the pipeline job set to `false` turns each off (see [`package`](../reference.md#package)):
+Packages run three Claude layers, on by default as in apps (an input of the pipeline job set to `false` turns each off), and the risk gate, off by default as in apps (`risk-gate: true` turns it on; see [`package`](../reference.md#package)):
 
 - `claude`: Claude answers `@claude` on issues and pull requests, implements issues labeled `claude` and plans those labeled `claude-plan` (as in an app: see [Daily use](../daily-use.md#working-with-claude)), and, unless `fix-ci: false`, fixes the tests of its own pull requests (`claude/` branches), like Fix CI in an app. It gets one PHP or Node version, not the matrix, so a failure only on the lowest dependencies or an older version is harder for it to reproduce.
 - `review`: Claude reviews each pull request once (opened, reopened or ready for review); the `no-review` label skips it.
@@ -94,7 +95,7 @@ Packages run three Claude layers and the risk gate, all on by default as in apps
 
 Claude, in the code review, `@claude` and Fix CI, is told that the package's public API (public classes, methods, functions, config keys and exports) is used by apps it cannot see: it reports, or avoids, changes that break it unless a major version is asked for. No path of the risk gate sees such a change; to fail the tests on it, turn on [`api-check`](package-tests.md#public-api).
 
-Setup asks which layers to keep, all checked (`--layers claude,review,security-review,risk-gate,fix-ci,fix-security`, or `none`; Fix CI and Fix security only run with `claude`, and Fix security also needs the security review: setup warns without it). It writes the layers that are off as `false` inputs of the pipeline job, and only the events of those that are on. With a Claude layer, it also asks for the team language and the Claude token when the repository cannot read the organization's, and creates the labels they use. `check` then reports the labels, the token and the Claude GitHub App, an error when a layer is on but the workflow file lacks its events, or when it lacks the permissions of `package`, and a warning when the code review is on but `pull_request` lacks `ready_for_review`, without which a pull request opened as a draft is never reviewed; `protect` requires `pipeline / security / security` and `pipeline / gate / gate` when their layers are on.
+Setup asks which layers to keep, all checked but the risk gate (`--layers claude,review,security-review,risk-gate,fix-ci,fix-security`, or `none`; Fix CI and Fix security only run with `claude`, and Fix security also needs the security review: setup warns without it). It writes the Claude layers that are off as `false` inputs of the pipeline job, the risk gate as `risk-gate: true` when it is on, and only the events of the layers that are on. With a Claude layer, it also asks for the team language and the Claude token when the repository cannot read the organization's, and creates the labels they use. `check` then reports the labels, the token and the Claude GitHub App, an error when a layer is on but the workflow file lacks its events, or when it lacks the permissions of `package`, and a warning when the code review is on but `pull_request` lacks `ready_for_review`, without which a pull request opened as a draft is never reviewed; `protect` requires `pipeline / security / security` and `pipeline / gate / gate` when their layers are on.
 
 Things to know before keeping them on in a public package:
 

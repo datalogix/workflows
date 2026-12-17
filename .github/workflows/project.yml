@@ -33,7 +33,7 @@ on:
         description: Claude security review on every pull request (not drafts, forks or ignored authors such as Dependabot)
       risk-gate:
         type: boolean
-        default: true
+        default: false
         description: Label pull requests by risk and require human approvals according to it
       fix-ci:
         type: boolean
