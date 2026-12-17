@@ -199,6 +199,10 @@ on:
         type: string
         default: ""
         description: Extra instructions for this project, given to every Claude workflow (no double quotes)
+      allowed-bots:
+        type: string
+        default: ""
+        description: Bots that may start Claude (label, assignment, @claude), comma-separated logins (e.g. my-app[bot]); a bot is not a collaborator, so without it its runs are skipped. * allows every bot and is not recommended
       code-review-ref:
         type: string
         default: ""
@@ -293,6 +297,7 @@ jobs:
       plan-model: ${{ inputs.plan-model }}
       extra-instructions: ${{ inputs.extra-instructions }}
       language: ${{ inputs.language }}
+      allowed-bots: ${{ inputs.allowed-bots }}
 
   # Laravel and PHP apps share laravel-app-tests: its setup and test command follow the files of the app (artisan,
   # bin/console, bin/phpunit)

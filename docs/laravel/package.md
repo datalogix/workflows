@@ -69,6 +69,7 @@ It ends with the commit to make and, without a ruleset, the `protect` command to
        #   security-review: false  # no security review, nor its required check pipeline / security / security
        #   risk-gate: false        # no risk gate, nor its required check pipeline / gate / gate
        #   release: true           # release pull request, tag, GitHub release and npm
+       #   allowed-bots: my-app[bot]   # a GitHub App that labels issues claude may start Claude
        #   language: pt-BR         # what is written for the team; en by default
    ```
 

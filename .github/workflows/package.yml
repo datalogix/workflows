@@ -206,6 +206,10 @@ on:
         type: string
         default: ""
         description: Extra instructions for this package, given to every Claude workflow (no double quotes)
+      allowed-bots:
+        type: string
+        default: ""
+        description: Bots that may start Claude (label, assignment, @claude), comma-separated logins (e.g. my-app[bot]); a bot is not a collaborator, so without it its runs are skipped. * allows every bot and is not recommended
       code-review-ref:
         type: string
         default: ""
@@ -378,6 +382,7 @@ jobs:
       plan-model: ${{ inputs.plan-model }}
       extra-instructions: This repository is a published package, whose public API (public classes, methods, functions, config keys and exports) is used by apps you cannot see. Report, or in your own changes avoid, any change that breaks it (removed or renamed, a changed signature, return type or default behavior) unless the issue or pull request asks for a major version; prefer deprecating and adding. ${{ inputs.extra-instructions }}
       language: ${{ inputs.language }}
+      allowed-bots: ${{ inputs.allowed-bots }}
 
   # Once per pull request (opened, reopened or ready for review), not on every push: ask @claude for another review.
   # Not on the release pull request of package-release.yml, which only changes the changelog and the version

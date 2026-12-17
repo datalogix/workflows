@@ -66,7 +66,7 @@ on:
       allowed-bots:
         type: string
         default: ""
-        description: Bots that may run Claude (by label, assignment or @claude), comma-separated (with or without [bot]), or * for every bot; empty allows none. Claude then runs with write access on what the bot wrote
+        description: Bots that may run Claude (by label, assignment or @claude), comma-separated logins (e.g. my-app[bot]; case and the [bot] suffix are ignored); empty allows none. Claude then runs with write access on what the bot wrote. * allows every bot and is not recommended
       allowed-tools:
         type: string
         default: Read,Write,Edit,MultiEdit,Grep,Glob,Bash(*),mcp__laravel-boost__*

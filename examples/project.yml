@@ -49,4 +49,5 @@ jobs:
     #   node-audit: false   # turn off only the Node audit; better, ignore the one advisory
     #   min-coverage: 80   # the coverage is shown either way; 0 (the default) never fails
     #   extra-instructions: This project uses Livewire; prefer Livewire components over controllers.
+    #   allowed-bots: my-app[bot]   # a GitHub App that labels issues claude may start Claude
     #   language: pt-BR   # what is written for the team; en by default
