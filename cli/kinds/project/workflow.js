@@ -7,6 +7,7 @@ import {
   scalar,
   stackOf,
   templateBase,
+  inputLeadComments,
   withInputs,
 } from '../../lib/workflow-file.js';
 import { DEFAULT_LANGUAGE, V2_LANGUAGE } from '../../lib/claude.js';
@@ -185,5 +186,5 @@ export async function renderProjectWorkflow(answers, existing = '', branch = 'ma
 
   const kept = Object.entries(current).filter(([key]) => !MANAGED.includes(key));
   const base = await templateBase(branch, managed['production-branch'], 'project.yml');
-  return withInputs(base, [...Object.entries(managed), ...kept], afterInputs(existing));
+  return withInputs(base, [...Object.entries(managed), ...kept], afterInputs(existing), inputLeadComments(existing));
 }

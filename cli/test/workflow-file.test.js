@@ -4,8 +4,10 @@ import { packageAnswers, packageTemplate, renderPackageWorkflow } from '../kinds
 import { PROJECT_REF, projectAnswers, projectTemplate, renderProjectWorkflow } from '../kinds/project/workflow.js';
 import {
   droppedInputComments,
+  dropsInputComments,
   hasChangesOutsideInputs,
   hasInputComments,
+  inputLeadComments,
   inputComment,
   lf,
   listOf,
@@ -588,6 +590,37 @@ test('reads a push filter written on the push line, and a comment in column 0 in
   expect(pushBranches('on:\n  push: ~\n')).toBe(null);
   expect(pushBranches('on:\n# deploys\n  push:\n    branches: [main]\n  pull_request:\n')).toStrictEqual(['main']);
   expect(pushBranches('on:\n  push:\n# the branches that deploy\n    branches: [main]\n')).toStrictEqual(['main']);
+});
+
+test('writes back the comment lines above an input it keeps, and warns only about the others', async () => {
+  const existing = `${(await renderPackageWorkflow('', 'main', { drafts: false })).trimEnd()}
+      # livewire/blaze is not a dependency
+      variants: '[{"name": "blaze", "require": "livewire/blaze"}]'
+      # Pint's own step joins the tags
+      pint: false
+`;
+  expect(inputLeadComments(existing)).toStrictEqual({
+    variants: ['      # livewire/blaze is not a dependency'],
+    pint: ["      # Pint's own step joins the tags"],
+  });
+  const rendered = await renderPackageWorkflow(existing, 'main', { drafts: true });
+  expect(rendered).toContain(
+    `    with:\n      # livewire/blaze is not a dependency\n      variants: '[{"name": "blaze", "require": "livewire/blaze"}]'\n      # Pint's own step joins the tags\n      pint: false\n`,
+  );
+  expect(dropsInputComments(existing, rendered)).toBe(false);
+  expect(await renderPackageWorkflow(rendered, 'main', {})).toBe(rendered);
+
+  // The input goes away: so does its comment, with a warning; a comment above no input is not kept either
+  const withoutPint = existing.replace("      # Pint's own step joins the tags\n      pint: false\n", '');
+  expect(dropsInputComments(existing, withoutPint)).toBe(true);
+  const trailing = `${existing}      # the end\n`;
+  expect(dropsInputComments(trailing, await renderPackageWorkflow(trailing, 'main', {}))).toBe(true);
+
+  const project = (await renderProjectWorkflow({ deploy: 'forge' })).replace(
+    '      deploy: forge',
+    '      # Forge serves production\n      deploy: forge',
+  );
+  expect(await renderProjectWorkflow({ deploy: 'forge', staging: true }, project)).toBe(project);
 });
 
 test('counts as a comment of the with block only a line at the inputs indentation, not one of a multi-line value', () => {

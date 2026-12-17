@@ -11,6 +11,7 @@ import {
   scalar,
   stackOf,
   templateBase,
+  inputLeadComments,
   withInputs,
   withoutEvents,
   withoutJob,
@@ -190,5 +191,5 @@ export async function renderPackageWorkflow(existing = '', branch = 'main', answ
   const after = withoutJob(withoutJob(afterInputs(existing), V2_CLAUDE_JOB), V2_RELEASE_JOB);
   // The events of the layers: as answered, else as the file turns them on
   const layers = answered ? answers : packageAnswers(current);
-  return withInputs(await packageTemplate(branch, layers), inputs, after);
+  return withInputs(await packageTemplate(branch, layers), inputs, after, inputLeadComments(existing));
 }

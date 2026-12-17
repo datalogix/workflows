@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { CODEOWNERS_PATH, renderCodeOwners } from './codeowners.js';
-import { droppedInputComments, hasChangesOutsideInputs, hasInputComments, WORKFLOW_PATH } from './workflow-file.js';
+import { droppedInputComments, dropsInputComments, hasChangesOutsideInputs, WORKFLOW_PATH } from './workflow-file.js';
 
 // Setup tasks every stack runs
 
@@ -63,7 +63,9 @@ export async function workflowWarnings({ workflow }, base, rendered) {
     ...(hasChangesOutsideInputs(workflow, base)
       ? [`${WORKFLOW_PATH} has changes outside its "with:" inputs: they will be replaced by the template`]
       : []),
-    ...(hasInputComments(workflow) ? [`${WORKFLOW_PATH} has comments in its "with:" block: they are removed`] : []),
+    ...(dropsInputComments(workflow, rendered)
+      ? [`${WORKFLOW_PATH} has comments in its "with:" block that are not above an input it keeps: they are removed`]
+      : []),
     ...(dropped.length
       ? [`${WORKFLOW_PATH} has comments after the values of ${dropped.join(', ')}: setup rewrites them without`]
       : []),

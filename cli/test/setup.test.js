@@ -1167,6 +1167,7 @@ describe('setup tasks', () => {
     expect(await setupWarnings(answers, { state: edited })).toStrictEqual([
       '.github/workflows/datalogix.yml has changes outside its "with:" inputs: they will be replaced by the template',
     ]);
+    // A comment above an input setup keeps is written back; one above no input is removed
     const commented = {
       ...written,
       workflow: workflow.replace(
@@ -1174,8 +1175,10 @@ describe('setup tasks', () => {
         '      # Deploys production\n      production-branch: main',
       ),
     };
-    expect(await setupWarnings(answers, { state: commented })).toStrictEqual([
-      '.github/workflows/datalogix.yml has comments in its "with:" block: they are removed',
+    expect(await setupWarnings(answers, { state: commented })).toStrictEqual([]);
+    const dangling = { ...written, workflow: `${workflow.trimEnd()}\n      # the end\n` };
+    expect(await setupWarnings(answers, { state: dangling })).toStrictEqual([
+      '.github/workflows/datalogix.yml has comments in its "with:" block that are not above an input it keeps: they are removed',
     ]);
     // A comment after a value setup writes is lost; after a value it keeps as it is, it stays
     const trailing = {

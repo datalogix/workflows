@@ -123,22 +123,55 @@ export function droppedInputComments(content, rendered) {
     .map(([name]) => name);
 }
 
-/** Whether the `with:` block of the pipeline job has comment lines, which setup does not write back. */
-export function hasInputComments(content) {
+/**
+ * The comment lines of the pipeline job's `with:` block, the `with:` line itself when it ends with a comment. A deeper
+ * # line of a block scalar (key: |, key: >-) is part of its value, which is written back.
+ */
+function inputCommentLines(content) {
   const lines = lf(content).split('\n');
   const block = inputsBlock(lines);
-  if (!block) return false;
-  if (/#/.test(lines[block.start])) return true;
-  // Whether the lines that follow belong to a block scalar (key: |, key: >-), whose deeper # lines are part of the
-  // value, which is written back
+  if (!block) return [];
+  const comments = /#/.test(lines[block.start]) ? [lines[block.start]] : [];
   let scalarBlock = false;
   for (const line of lines.slice(block.start + 1, block.end)) {
     const input = /^ {6}[\w-]+:\s*(.*)$/.exec(line);
     if (input) scalarBlock = /^[|>][-+\d]*\s*(?:#.*)?$/.test(input[1]);
-    else if (/^ {0,6}#/.test(line) || (/^\s*#/.test(line) && !scalarBlock)) return true;
-    else if (line.trim() && !/^ {6}/.test(line)) return false;
+    else if (/^ {0,6}#/.test(line) || (/^\s*#/.test(line) && !scalarBlock)) comments.push(line);
+    else if (line.trim() && !/^ {6}/.test(line)) break;
   }
-  return false;
+  return comments;
+}
+
+/** Whether the `with:` block of the pipeline job has comment lines. */
+export function hasInputComments(content) {
+  return inputCommentLines(content).length > 0;
+}
+
+/** Whether the rendered workflow file lacks comment lines of the existing file's `with:` block. */
+export function dropsInputComments(content, rendered) {
+  const kept = inputCommentLines(rendered);
+  return inputCommentLines(content).some((line) => !kept.includes(line));
+}
+
+/**
+ * The comment lines right above each input of the pipeline job's `with:` block, as { input: lines }, so setup writes
+ * them back above the input when it keeps it.
+ */
+export function inputLeadComments(content) {
+  const comments = {};
+  const lines = lf(content).split('\n');
+  const block = inputsBlock(lines);
+  if (!block) return comments;
+  let pending = [];
+  for (const line of lines.slice(block.start + 1, block.end)) {
+    const input = /^ {6}([\w-]+):/.exec(line);
+    if (/^ {6}#/.test(line)) pending.push(line.trimEnd());
+    else if (input) {
+      if (pending.length) comments[input[1]] = pending;
+      pending = [];
+    } else pending = [];
+  }
+  return comments;
 }
 
 /**
@@ -437,11 +470,14 @@ function withoutOptionalInputs(base) {
 
 /**
  * A template base followed by its `with:` block, from [input, raw value] pairs (multi-line values as parseInputs keeps
- * them), and what the existing file has after the pipeline job (afterInputs).
+ * them) each under its comment lines (inputLeadComments), and what the existing file has after the pipeline job
+ * (afterInputs).
  */
-export function withInputs(base, inputs, after = '') {
+export function withInputs(base, inputs, after = '', comments = {}) {
   const block = inputs.length
-    ? ['    with:', ...inputs.map(([key, value]) => `      ${key}: ${value}`)].join('\n')
+    ? ['    with:', ...inputs.flatMap(([key, value]) => [...(comments[key] ?? []), `      ${key}: ${value}`])].join(
+        '\n',
+      )
     : '';
   return `${base}\n${block ? `${block}\n` : ''}${after ? `\n${after}\n` : ''}`;
 }
