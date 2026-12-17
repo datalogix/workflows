@@ -121,7 +121,7 @@ test('keeps inputs it does not manage and reads answers back', async () => {
     tests: undefined,
     securityReview: undefined,
     riskGate: undefined,
-    language: 'pt-BR',
+    language: 'en',
     extraInstructions: undefined,
     updateStacked: false,
     keepFindings: undefined,
@@ -205,15 +205,15 @@ test('runs on pushes to the default branch of the repository', async () => {
 
 test('writes the language only when it is not the default', async () => {
   const answers = { deploy: 'none', solo: true, incidents: true };
-  expect(parseInputs(await renderProjectWorkflow({ ...answers, language: 'pt-BR' })).language).toBe(undefined);
+  expect(parseInputs(await renderProjectWorkflow({ ...answers, language: 'en' })).language).toBe(undefined);
 
-  const english = await renderProjectWorkflow({ ...answers, language: ' en ' });
-  expect(parseInputs(english).language).toBe('en');
-  expect(projectAnswers(parseInputs(english)).language).toBe('en');
+  const portuguese = await renderProjectWorkflow({ ...answers, language: ' pt-BR ' });
+  expect(parseInputs(portuguese).language).toBe('pt-BR');
+  expect(projectAnswers(parseInputs(portuguese)).language).toBe('pt-BR');
 
   // Without an answer the current value stays; back to the default it is removed
-  expect(parseInputs(await renderProjectWorkflow(answers, english)).language).toBe('en');
-  expect(parseInputs(await renderProjectWorkflow({ ...answers, language: 'pt-BR' }, english)).language).toBe(undefined);
+  expect(parseInputs(await renderProjectWorkflow(answers, portuguese)).language).toBe('pt-BR');
+  expect(parseInputs(await renderProjectWorkflow({ ...answers, language: 'en' }, portuguese)).language).toBe(undefined);
 });
 
 test('keeps the incident lists setup does not ask about', async () => {
@@ -410,7 +410,7 @@ test('reads only what a package workflow file can say', () => {
     fixSecurityOn: 'high',
     updateStacked: false,
     release: false,
-    language: 'pt-BR',
+    language: 'en',
     extraInstructions: undefined,
     apiCheck: false,
     drafts: undefined,

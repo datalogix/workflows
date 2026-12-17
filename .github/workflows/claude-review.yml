@@ -49,8 +49,8 @@ on:
         description: Extra instructions for this repository (no double quotes)
       language:
         type: string
-        default: pt-BR
-        description: Language of what Claude writes for the team (e.g. pt-BR, en; no double quotes)
+        default: en
+        description: Language of what Claude writes for the team (e.g. en, pt-BR; no double quotes)
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN:
         required: true

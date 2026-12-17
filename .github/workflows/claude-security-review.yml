@@ -61,8 +61,8 @@ on:
         description: The comment says how to ask @claude to fix the findings (false where the claude layer is off)
       language:
         type: string
-        default: pt-BR
-        description: Language of what Claude writes for the team (e.g. pt-BR, en; no double quotes); the fixed texts exist in pt-BR and en, other languages get pt-BR
+        default: en
+        description: Language of what Claude writes for the team (e.g. en, pt-BR; no double quotes); the fixed texts exist in en and pt-BR, other languages get en
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN:
         required: true

@@ -412,9 +412,9 @@ test('writes the layers as inputs of the pipeline job, only those that are off, 
     stack: 'php',
     review: false,
     riskGate: false,
-    language: 'en',
+    language: 'pt-BR',
   });
-  expect(parseInputs(some)).toStrictEqual({ stack: 'php', review: 'false', 'risk-gate': 'false', language: 'en' });
+  expect(parseInputs(some)).toStrictEqual({ stack: 'php', review: 'false', 'risk-gate': 'false', language: 'pt-BR' });
   expect(answersOf(some)).toMatchObject({
     claude: undefined,
     review: false,
@@ -423,17 +423,17 @@ test('writes the layers as inputs of the pipeline job, only those that are off, 
   });
 
   // Not asked (no layer answer): kept, with the other inputs; turned on again: the line goes away
-  const tuned = some.replace('      language: en', '      language: en\n      model: sonnet');
+  const tuned = some.replace('      language: pt-BR', '      language: pt-BR\n      model: sonnet');
   expect(await renderPackageWorkflow(tuned, 'main', {})).toBe(tuned);
   expect(parseInputs(await renderPackageWorkflow(tuned, 'main', { claude: false }))).toStrictEqual({
     stack: 'php',
     claude: 'false',
-    language: 'en',
+    language: 'pt-BR',
     model: 'sonnet',
   });
   expect(parseInputs(await renderPackageWorkflow(tuned, 'main', ALL_ON))).toStrictEqual({
     stack: 'php',
-    language: 'en',
+    language: 'pt-BR',
     model: 'sonnet',
   });
 

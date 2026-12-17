@@ -73,8 +73,8 @@ on:
         description: Prefix of the risk labels (risk:low, risk:medium, risk:high)
       language:
         type: string
-        default: pt-BR
-        description: Language of the label descriptions (pt-BR or en; other languages get pt-BR)
+        default: en
+        description: Language of the label descriptions (en or pt-BR; other languages get en)
 
 jobs:
   # Skipped on merge_group: skipped here, inside the called workflow, the check still reports as skipped, which satisfies

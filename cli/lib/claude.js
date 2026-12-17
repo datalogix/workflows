@@ -1,11 +1,50 @@
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { CLAUDE_INSTALL, SETUP } from './evaluate.js';
 import { bold, clack, cyan, dim, orExit, question } from './ui.js';
 
 // What the Claude workflows need from any project or package that turns them on: the Claude token, the Claude GitHub
 // App, the team language and the labels that start them (cli/kinds/project for apps, cli/kinds/package for packages)
 
-// Default of the language input of project.yml and package.yml
-export const DEFAULT_LANGUAGE = 'pt-BR';
+// Default of the language input of project.yml and package.yml, and what setup suggests when the repository says none
+export const DEFAULT_LANGUAGE = 'en';
+// What a v2 workflow file without a language input wrote in: setup writes it when it moves the file to v3
+export const V2_LANGUAGE = 'pt-BR';
+
+// A line of CLAUDE.md that names the language of the issues, pull requests or commits, e.g. "- Issues and pull
+// requests: English"
+const LANGUAGE_RULE =
+  /^\s*[-*]?\s*(?:issues|pull requests|prs?|commits?)\b[^:\n]*:\s*(?:\S+\s+){0,3}?(english|ingl[êe]s|portuguese|portugu[êe]s|pt-br)\b/imu;
+// Common words of each language: the text is in the one with clearly more of them
+const WORDS = {
+  'pt-BR': ['que', 'não', 'para', 'com', 'uma', 'os', 'das', 'dos', 'são', 'também', 'está', 'como', 'mais', 'pelo'],
+  en: ['the', 'and', 'with', 'for', 'is', 'are', 'this', 'that', 'to', 'of', 'it', 'you', 'from', 'by'],
+};
+
+/** The language a text is written in, pt-BR or en, or null when it has too few common words or no clear winner. */
+export function textLanguage(text) {
+  const words = text.toLowerCase().match(/\p{L}+/gu) ?? [];
+  const count = (language) => words.filter((word) => WORDS[language].includes(word)).length;
+  const pt = count('pt-BR');
+  const en = count('en');
+  if (pt + en < 20) return null;
+  if (pt >= en * 2) return 'pt-BR';
+  if (en >= pt * 2) return 'en';
+  return null;
+}
+
+/**
+ * The language the repository asks for, which setup suggests: the language CLAUDE.md names for the issues, pull
+ * requests or commits, else the one its README is written in (written for people), else the one of CLAUDE.md; null
+ * when none says.
+ */
+export async function repositoryLanguage(root) {
+  const read = (path) => readFile(join(root, path), 'utf8').catch(() => '');
+  const claude = `${await read('CLAUDE.md')}\n${await read('.claude/CLAUDE.md')}`;
+  const rule = LANGUAGE_RULE.exec(claude)?.[1].toLowerCase();
+  if (rule) return /^(english|ingl)/.test(rule) ? 'en' : 'pt-BR';
+  return textLanguage(await read('README.md')) ?? textLanguage(claude);
+}
 
 // The labels of the Claude workflows, shown in the target projects' GitHub in the project's language (labelDescription)
 export const CLAUDE_LABEL = {
@@ -43,9 +82,9 @@ const ownerOf = (repository) => repository.split('/')[0];
 export const validLanguage = (value) =>
   /^\p{L}[\p{L}\p{N} _-]*$/u.test(value?.trim() ?? '') ? undefined : 'Use a language name or code, e.g. pt-BR or en';
 
-/** A fixed text ({ en, pt }) in the project's language: English or Portuguese, as in the workflows. */
+/** A fixed text ({ en, pt }) in the project's language: Portuguese for pt-*, English otherwise, as in the workflows. */
 export function textIn(texts, language) {
-  return /^en/i.test(language?.trim() ?? '') ? texts.en : texts.pt;
+  return /^pt/i.test(language?.trim() ?? '') ? texts.pt : texts.en;
 }
 
 /** A label's description in the project's language. */
@@ -109,7 +148,8 @@ export function languageStep({ when } = {}) {
             header,
             `Language of what is written for the team${dim('  issues, pull requests, comments and commits')}`,
           ),
-          initialValue: ctx.state.current?.language ?? DEFAULT_LANGUAGE,
+          // The workflow file's, else the one the repository asks for (repositoryLanguage)
+          initialValue: ctx.state.current?.language ?? ctx.state.repositoryLanguage ?? DEFAULT_LANGUAGE,
           placeholder: DEFAULT_LANGUAGE,
           validate: validLanguage,
         }),

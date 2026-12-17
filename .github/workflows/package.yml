@@ -216,8 +216,8 @@ on:
         description: Maximum turns of Claude's review; a review that reaches it fails and says so on the pull request
       language:
         type: string
-        default: pt-BR
-        description: Language of what is written for the team (issues, pull requests, comments, commits; no double quotes). Claude writes in any language; the fixed texts exist in pt-BR and en, and other languages get pt-BR
+        default: en
+        description: Language of what is written for the team (issues, pull requests, comments, commits; no double quotes). Claude writes in any language; the fixed texts exist in en and pt-BR, and other languages get en; setup suggests the language of the repository (its CLAUDE.md, then its README), en when it finds none
       security-fail-on:
         type: string
         default: high

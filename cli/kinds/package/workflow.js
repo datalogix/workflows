@@ -1,4 +1,4 @@
-import { DEFAULT_LANGUAGE } from '../../lib/claude.js';
+import { DEFAULT_LANGUAGE, V2_LANGUAGE } from '../../lib/claude.js';
 import { TOOL_INPUTS, toolAnswers, toolInputs } from '../../lib/tools.js';
 import {
   afterInputs,
@@ -36,13 +36,15 @@ export const PACKAGE_LAYERS = {
 // The layers that run Claude, with its token, App and labels; the risk gate needs none of them
 const CLAUDE_LAYERS = ['claude', 'review', 'securityReview'];
 
-// The layers a v2 file had off by default, which v3 turns on: setup writes them off when it moves the file to v3
-const V2_OFF = {
+// The defaults of v2 that v3 changed (the layers it turns on, the language): setup writes them when it moves a file
+// to v3, so moving changes nothing
+const V2_DEFAULTS = {
   claude: 'false',
   review: 'false',
   'security-review': 'false',
   'risk-gate': 'false',
   'fix-security': 'false',
+  language: V2_LANGUAGE,
 };
 
 // The events of examples/package.yml that run each layer, beyond pull_request, which every layer and the tests
@@ -106,8 +108,8 @@ export const PACKAGE_DATABASES = ['sqlite', 'postgres', 'mysql', 'mariadb'];
 const sqliteOnly = (databases) => databases.length === 1 && databases[0] === 'sqlite';
 
 /**
- * The inputs of a v2 package's claude and release jobs, as pipeline inputs of v3: the layers v2 had off by default stay
- * off unless its claude job turned them on, the release job turns releases on, and the inputs only those jobs had
+ * The inputs of a v2 package's claude and release jobs, as pipeline inputs of v3: the defaults of v2 that v3 changed
+ * stay unless the file set them (V2_DEFAULTS), the release job turns releases on, and the inputs only those jobs had
  * (tests-result, the release job's stack) are dropped.
  */
 export function v2Inputs(workflow = '') {
@@ -116,7 +118,7 @@ export function v2Inputs(workflow = '') {
   const release = parseInputs(workflow, V2_RELEASE_JOB);
   delete claude['tests-result'];
   delete release.stack;
-  return { ...V2_OFF, ...release, ...claude, ...(hasJob(workflow, V2_RELEASE_JOB) ? { release: 'true' } : {}) };
+  return { ...V2_DEFAULTS, ...release, ...claude, ...(hasJob(workflow, V2_RELEASE_JOB) ? { release: 'true' } : {}) };
 }
 
 /** packageAnswers of a whole workflow file: its pipeline job's inputs, over those of the claude and release jobs of v2. */

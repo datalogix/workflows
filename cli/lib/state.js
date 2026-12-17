@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { repositoryLanguage } from './claude.js';
 import { CODEOWNERS_PATH, parseOwners } from './codeowners.js';
 import { writesClover } from './coverage.js';
 import { RULESET_NAME } from './ruleset.js';
@@ -44,7 +45,7 @@ export function readOrFail(github, what, promise) {
 
 /**
  * What check and protect read from the folder: the workflow file, its answers (current), whether it configures a
- * Clover report and what the stack's module reads with inspect(root). Without `detected` (or its workflow), the workflow file is read here.
+ * Clover report, the language the repository asks for and what the stack's module reads with inspect(root). Without `detected` (or its workflow), the workflow file is read here.
  */
 export async function readLocal(detected, root) {
   // detectStack already read it
@@ -63,6 +64,8 @@ export async function readLocal(detected, root) {
     // A package's answers also read its claude job (the whole file is the second argument)
     current: workflow ? answers(parseInputs(workflow), workflow) : null,
     clover: await writesClover(root),
+    // What setup suggests for the language input when the workflow file has none yet
+    repositoryLanguage: await repositoryLanguage(root),
     ...inspected,
   };
 }

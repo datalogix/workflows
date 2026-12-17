@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import { repositoryLanguage, textLanguage } from '../lib/claude.js';
 import { collectState } from '../lib/state.js';
 import { labelDescription, LABELS, labelsFor } from '../kinds/project/state.js';
 import { renderProjectWorkflow } from '../kinds/project/workflow.js';
@@ -200,13 +201,13 @@ test('reads the release GitHub App only for a production branch, or when setup a
   });
 });
 
-test('describes the labels in English only for languages that start with en', () => {
+test('describes the labels in Portuguese only for languages that start with pt, otherwise in English', () => {
   const [label] = LABELS;
-  for (const language of ['en', 'en-US', 'EN', ' en']) {
-    expect(labelDescription(label, language)).toBe(label.description.en);
-  }
-  for (const language of ['pt-BR', 'es', '', undefined]) {
+  for (const language of ['pt-BR', 'pt', 'PT-br', ' pt-BR']) {
     expect(labelDescription(label, language)).toBe(label.description.pt);
+  }
+  for (const language of ['en', 'en-US', 'es', '', undefined]) {
+    expect(labelDescription(label, language)).toBe(label.description.en);
   }
 });
 
@@ -257,4 +258,39 @@ test('only reads, never changes anything on GitHub', async (t) => {
   const github = stateGitHub();
   await collectState(github, await tempRoot(t, 'state-'), { detected: app });
   expect(github.calls).toStrictEqual([]);
+});
+
+test('finds the language the repository asks for: a rule of CLAUDE.md, else its README, else its CLAUDE.md', async (t) => {
+  const pt =
+    'Este projeto é uma aplicação que não usa mais o banco para os dados das contas, como também está no código. '.repeat(
+      3,
+    );
+  const en =
+    'This is the package that the team uses for the forms and the tables of the apps, and it is built with care. '.repeat(
+      3,
+    );
+  const language = async (files) => repositoryLanguage(await folder(t, files, 'language-'));
+
+  expect(await language({ 'CLAUDE.md': `${pt}\n- Issues and pull requests: English\n` })).toBe('en');
+  expect(await language({ 'CLAUDE.md': `${en}\n- Commits: Conventional Commits em português\n` })).toBe('pt-BR');
+  expect(await language({ '.claude/CLAUDE.md': '- Pull requests: pt-BR\n' })).toBe('pt-BR');
+  // The README is written for people: it wins over a CLAUDE.md in another language
+  expect(await language({ 'CLAUDE.md': en, 'README.md': pt })).toBe('pt-BR');
+  expect(await language({ 'CLAUDE.md': pt })).toBe('pt-BR');
+  expect(await language({ 'README.md': en })).toBe('en');
+  // Too little text, a mix, or nothing: setup suggests English
+  expect(await language({ 'README.md': '# app' })).toBeNull();
+  expect(await language({ 'README.md': `${pt}${en}` })).toBeNull();
+  expect(await language({})).toBeNull();
+  expect(textLanguage('')).toBeNull();
+});
+
+test('reads the language the repository asks for with the rest of the folder', async (t) => {
+  const root = await folder(
+    t,
+    { 'README.md': 'Uma aplicação que não usa mais o banco para os dados, como também está. '.repeat(4) },
+    'state-',
+  );
+  const state = await collectState(stateGitHub(), root);
+  expect(state.repositoryLanguage).toBe('pt-BR');
 });

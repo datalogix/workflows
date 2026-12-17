@@ -587,13 +587,13 @@ describe('open-issue', () => {
   });
 
   test('open-issue says whether the automatic rollback failed, could not start or is off', async () => {
-    const issue = async (ROLLBACK, LANGUAGE = '', TARGET = sha('a')) =>
+    const issue = async (ROLLBACK, LANGUAGE = 'pt-BR', TARGET = sha('a')) =>
       callsTo(await step('open-issue', { env: { ROLLBACK, TARGET, LANGUAGE } }), 'gh').find((call) =>
         call.startsWith('issue create'),
       );
 
     expect(await issue('failure')).toMatch(/\*\*A reversão automática para `aaaaaaa` não resolveu\*\*/);
-    expect(await issue('failure', '', '')).toMatch(
+    expect(await issue('failure', 'pt-BR', '')).toMatch(
       /\*\*A reversão automática não pôde começar\*\* .*; o ambiente continua com `ccccccc`/,
     );
     expect(await issue('')).toMatch(/A reversão automática está desligada; o ambiente continua com `ccccccc`/);
@@ -634,7 +634,7 @@ describe('report-rollback', () => {
   });
 
   test('report-rollback tells a failed hook apart from failed health checks', async () => {
-    const report = async (RESULT, LANGUAGE = '') =>
+    const report = async (RESULT, LANGUAGE = 'pt-BR') =>
       callsTo(
         await step('report-rollback', {
           env: { MODE: 'rollback', ISSUE: '5', LABEL: 'rollback', FROM: sha('c'), SHA: sha('a'), RESULT, LANGUAGE },

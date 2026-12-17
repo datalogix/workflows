@@ -131,7 +131,7 @@ Options (each one skips its question in setup)
                               risk gate (none turns all off; apps: all on by default but fix-security; packages: all
                               off by default but fix-ci; fix-ci and fix-security run with claude)
   --code-owners "@user"       Who must approve changes to .github/ (users or @org/teams)
-  --language pt-BR            Language of what is written for the team (fixed texts: pt-BR or en)
+  --language en               Language of what is written for the team (fixed texts: en or pt-BR; default: detected)
   --lint pint,phpstan,rector,eslint,prettier,stylelint,command  Lint checks, separated by commas (none turns
                               lint off)
   --lint-command "<command>"  Lint command, with --lint command

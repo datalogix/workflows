@@ -449,7 +449,10 @@ describe('setup steps', () => {
       'fix-security',
     ]);
     expect((await prompt('language', { language: 'en' })).initialValue).toBe('en');
-    expect((await prompt('language', null)).initialValue).toBe('pt-BR');
+    // Without a workflow file, the language the repository asks for, else English
+    expect((await prompt('language', null)).initialValue).toBe('en');
+    const detected = await promptOf('language', { state: { current: null, repositoryLanguage: 'pt-BR' } });
+    expect(detected.initialValue).toBe('pt-BR');
   });
 
   test('tells when the monitoring relay cannot be read', async () => {
@@ -757,12 +760,15 @@ describe('setup steps', () => {
     expect(parseInputs(await renderProjectWorkflow({}, off))).toMatchObject({ 'fix-security': 'false' });
   });
 
-  test('keeps fix-security off when it moves a v2 file to v3, which turns it on by default', async () => {
+  test('keeps fix-security off and the language in pt-BR when it moves a v2 file to v3, whose defaults differ', async () => {
     const v2 = (await renderProjectWorkflow({})).replace('project.yml@v3', 'project.yml@v2');
-    expect(projectAnswers(parseInputs(v2), v2).fixSecurity).toBe(false);
+    expect(projectAnswers(parseInputs(v2), v2)).toMatchObject({ fixSecurity: false, language: 'pt-BR' });
     const v3 = await renderProjectWorkflow({}, v2);
     expect(v3).toContain('project.yml@v3');
-    expect(parseInputs(v3)).toMatchObject({ 'fix-security': 'false' });
+    expect(parseInputs(v3)).toMatchObject({ 'fix-security': 'false', language: 'pt-BR' });
+    // A v2 file in English stays in English, now the default
+    const english = `${v2}    with:\n      language: en\n`;
+    expect(parseInputs(await renderProjectWorkflow({ language: 'en' }, english))).not.toHaveProperty('language');
     // Turned on in the v2 file: nothing to write
     const on = `${v2}    with:\n      fix-security: true\n`;
     expect(parseInputs(await renderProjectWorkflow({}, on))).toMatchObject({ 'fix-security': 'true' });
@@ -1108,9 +1114,9 @@ describe('setup tasks', () => {
     // The workflow file reaches develop through a pull request, never by pushing to the branches directly
     expect(steps).toContainEqual(expect.stringContaining('gh pr create --base develop'));
     expect(steps).not.toContainEqual(expect.stringContaining('HEAD:main'));
-    expect(steps).toContainEqual(expect.stringContaining('ci: adiciona workflows da Datalogix'));
-    expect(nextSteps({ ...answers, language: 'en' }, { relay, results, state: APP_STATE })).toContainEqual(
-      expect.stringContaining('ci: add Datalogix workflows'),
+    expect(steps).toContainEqual(expect.stringContaining('ci: add Datalogix workflows'));
+    expect(nextSteps({ ...answers, language: 'pt-BR' }, { relay, results, state: APP_STATE })).toContainEqual(
+      expect.stringContaining('ci: adiciona workflows da Datalogix'),
     );
     expect(steps).toContainEqual(expect.stringContaining('git switch develop'));
     expect(steps).toContainEqual(expect.stringContaining('release GitHub App'));
@@ -1421,13 +1427,16 @@ describe('setup tasks', () => {
     const root = await tempRoot(t, 'setup-');
     const github = fakeGitHub();
 
-    for (const task of setupTasks({ ...noDeployAnswers, language: 'en' }, { github, root, state: APP_STATE, relay })) {
+    for (const task of setupTasks(
+      { ...noDeployAnswers, language: 'pt-BR' },
+      { github, root, state: APP_STATE, relay },
+    )) {
       await task.run();
     }
-    expect(await readFile(join(root, '.github/workflows/datalogix.yml'), 'utf8')).toMatch(/\n {6}language: en\n/);
-    expect(github.calls).toContainEqual(['label', 'claude', '1d76db', 'Claude implements it and opens a pull request']);
+    expect(await readFile(join(root, '.github/workflows/datalogix.yml'), 'utf8')).toMatch(/\n {6}language: pt-BR\n/);
+    expect(github.calls).toContainEqual(['label', 'claude', '1d76db', 'Claude implementa e abre um pull request']);
 
-    // A language without fixed texts gets the Portuguese descriptions
+    // A language without fixed texts gets the English descriptions
     const other = fakeGitHub();
     for (const task of setupTasks(
       { ...noDeployAnswers, language: 'es' },
@@ -1435,7 +1444,7 @@ describe('setup tasks', () => {
     )) {
       await task.run();
     }
-    expect(other.calls).toContainEqual(['label', 'claude', '1d76db', 'Claude implementa e abre um pull request']);
+    expect(other.calls).toContainEqual(['label', 'claude', '1d76db', 'Claude implements it and opens a pull request']);
   });
 
   test('translates label descriptions that are still the default text, keeping the ones written by hand', async (t) => {
@@ -1727,12 +1736,12 @@ describe('next steps', () => {
     expect(commit({ ...APP_STATE, ruleset: { id: 7 } })).toContain('gh pr create --base main --fill');
     expect(commit(APP_STATE)).toMatch(/^Commit and push:/);
     // Running setup again updates the file it created before
-    expect(commit(APP_STATE)).toContain('ci: atualiza workflows da Datalogix');
+    expect(commit(APP_STATE)).toContain('ci: update Datalogix workflows');
     expect(
-      nextSteps({ ...answers, language: 'en' }, { relay, results, state: APP_STATE }).find((step) =>
+      nextSteps({ ...answers, language: 'pt-BR' }, { relay, results, state: APP_STATE }).find((step) =>
         step.startsWith('Commit'),
       ),
-    ).toContain('ci: update Datalogix workflows');
+    ).toContain('ci: atualiza workflows da Datalogix');
   });
 
   test('opens a pull request for the workflow file when only the default branch changed', async (t) => {

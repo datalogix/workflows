@@ -30,7 +30,7 @@ The workflow projects call ([`examples/project.yml`](../examples/project.yml)). 
 | `extra-instructions`                                              | empty                          | Extra instructions given to every Claude workflow (no double quotes: `check` reports one); prefer `CLAUDE.md` |
 | `code-review-ref`                                                 | empty                          | Commit, tag or branch of `anthropics/claude-code` that the review installs the `code-review` plugin from; empty uses the latest (see [`claude-review`](#claude-review)) |
 | `review-max-turns`                                                | `80`                           | Maximum turns of Claude's review; a review that reaches it fails and says so on the pull request (see [`claude-review`](#claude-review)) |
-| `language`                                                        | `pt-BR`                        | Language of what is written for the team (issues, pull requests, comments, commits; no double quotes: `check` reports one): Claude writes in any language; the fixed texts of issues, comments, pull requests and labels exist in `pt-BR` and `en` (any value starting with `en`), other languages get `pt-BR` |
+| `language`                                                        | `en`                           | Language of what is written for the team (issues, pull requests, comments, commits; no double quotes: `check` reports one): Claude writes in any language; the fixed texts of issues, comments, pull requests and labels exist in `en` and `pt-BR` (any value starting with `pt`), other languages get `en`; setup suggests the language of the repository (a rule of its `CLAUDE.md`, else its `README.md`), `en` when it finds none |
 | `security-fail-on`                                                | `high`                         | Lowest security finding severity that fails the check                    |
 | `security-keep-findings`                                          | `true`                         | Keep the security findings in the review comment, numbered, until a later review finds them resolved (see [`claude-security-review`](#claude-security-review)) |
 | `fix-security-on`                                                 | `high`                         | With `fix-security`, Claude fixes the open security findings at `fix-security-on` or above of its own pull requests, with a regression test, up to 2 fix commits (see [`claude-fix-security`](#claude-fix-security)) |
@@ -100,7 +100,7 @@ The Claude layers and the risk gate ([Claude and the risk gate](laravel/package.
 | `code-review-ref` | empty | As for apps: the version of the `code-review` plugin, the latest when empty |
 | `review-max-turns` | `80` | As for apps: the maximum turns of Claude's review |
 | `update-stacked` | `false` | As for apps (see [`update-stacked`](#update-stacked)) |
-| `language` | `pt-BR` | Language of what Claude writes for the team |
+| `language` | `en`    | Language of what Claude writes for the team |
 | `fix-security` / `fix-security-on` | `true` / `high` | As for apps, with `claude` and `security-review` |
 | `security-fail-on` | `high` | Lowest security finding severity that fails the check (`high`, `medium`, `low` or `none`) |
 | `security-keep-findings` | `true` | As for apps, with `security-review`; the comment mentions `@claude` only with `claude` on |
@@ -120,7 +120,7 @@ The releases of a package ([Package releases](releases.md)), called by the `rele
 | Input | Default | Description |
 | --- | --- | --- |
 | `stack` | `laravel` | Stack of the package; `js` also writes the version to `package.json` and publishes to npm |
-| `language` | `pt-BR` | Language of the release pull request and of the changelog headings |
+| `language` | `en`    | Language of the release pull request and of the changelog headings |
 
 Secrets: `RELEASE_APP_CLIENT_ID` and `RELEASE_APP_PRIVATE_KEY` (the [release GitHub App](organization-setup.md#6-create-the-release-github-app), with Contents: read and write, so the release pull request runs its checks), `NPM_TOKEN` (optional, `js`: without it, npm's trusted publishing), passed with `secrets: inherit`.
 
@@ -157,7 +157,7 @@ The tests of a JavaScript or TypeScript library: see [JavaScript library tests](
 | `commit-signing`                          | `false`                                                                                          | Sign commits through the GitHub API (no rebase or complex git operations) |
 | `php-version` / `node-version`            | detected                                                                                         | Override the environment versions                                         |
 | `extra-instructions`                      | empty                                                                                            | Extra instructions for this project (no double quotes)                    |
-| `language`                                | `pt-BR`                                                                                          | Language of what Claude writes for the team (e.g. `pt-BR`, `en`; no double quotes) |
+| `language`                                | `en`                                                                                             | Language of what Claude writes for the team (e.g. `en`, `pt-BR`; no double quotes) |
 | `allowed-tools`                           | `Read,Write,Edit,MultiEdit,Grep,Glob,Bash(*),mcp__laravel-boost__*`                              | Tools Claude may use                                                      |
 | `disallowed-tools`                        | force push (`-f`, `--force*`, a `+` refspec) and branch deletion (`-d`, `--delete`, `--mirror`, `--prune`) in any position, `gh api` writes (`-X`, `--method`, `-f`, `-F`, `--field`, `--raw-field`, `--input`; reads stay allowed), `gh pr merge`, `gh pr review`, `gh release`, `gh repo`, `gh secret` | Tools Claude may never use; `claude-fix-ci` and `claude-fix-security` have the same default |
 | `plugin-marketplaces` / `plugins`         | empty                                                                                            | Extra marketplaces, besides this repository's at the workflows' version (always added), and extra plugins, besides `core@datalogix`, `ci@datalogix` and the stack's (always installed) |
@@ -177,7 +177,7 @@ Reviews a pull request. `project` calls it once, when the pull request is opened
 | `ignored-authors`                 | `["dependabot[bot]", "renovate[bot]"]` | Authors that are not reviewed (JSON), unless someone else pushed the commits |
 | `allowed-bots`                    | `*`                                    | Bots whose pull requests are reviewed                  |
 | `extra-instructions`              | empty                                  | Extra instructions for this project (no double quotes) |
-| `language`                        | `pt-BR`                                | Language of what Claude writes for the team (e.g. `pt-BR`, `en`; no double quotes) |
+| `language`                        | `en`                                   | Language of what Claude writes for the team (e.g. `en`, `pt-BR`; no double quotes) |
 | `plugin-marketplaces` / `plugins` | same as `claude`                       | Extra Claude Code plugins, besides `code-review` and those of `claude`       |
 | `code-review-ref`                 | empty                                  | Commit, tag or branch of `anthropics/claude-code` to install the `code-review` plugin from; empty uses the latest on every run |
 | `max-turns` / `timeout-minutes`   | `80` / `30`                            | Limits of Claude's review step (`project` and `package` pass `review-max-turns` as `max-turns`) |
@@ -202,7 +202,7 @@ Runs on every push to a pull request. A pull request whose changes, taken as a w
 | `max-turns` / `timeout-minutes`   | `40` / `30`                            | Limits                                                                              |
 | `plugin-marketplaces` / `plugins` | same as `claude`                       | Extra Claude Code plugins                                                      |
 | `extra-instructions`              | empty                                  | Extra instructions for this project (no double quotes)                              |
-| `language`                        | `pt-BR`                                | Language of what Claude writes for the team (e.g. `pt-BR`, `en`; no double quotes); the fixed texts exist in `pt-BR` and `en`, other languages get `pt-BR` |
+| `language`                        | `en`                                   | Language of what Claude writes for the team (e.g. `en`, `pt-BR`; no double quotes); the fixed texts exist in `en` and `pt-BR`, other languages get `en` |
 
 Claude only reads the code and writes its findings to a file; the workflow publishes them as a single pull request comment, updated on every review, and fails when a finding reaches `fail-on` (a finding with an unknown severity counts as `high`).
 
@@ -228,7 +228,7 @@ Secret: `CLAUDE_CODE_OAUTH_TOKEN` (required).
 | `count-author`                                          | `false`                                                                                                                                    | Count a human author with write access as one approval (solo maintainers)  |
 | `security-approval-on`                                  | `none`                                                                                                                                     | Lowest severity of an open finding of the security review comment (`none`, `high`, `medium` or `low`) that requires an approval by someone other than the author, even with `count-author`, at any risk; the findings are those the comment keeps (`keep-findings` of `claude-security-review`) |
 | `label-prefix`                                          | `risk:`                                                                                                                                    | Prefix of the risk labels                                                  |
-| `language`                                              | `pt-BR`                                                                                                                                    | Language of the label descriptions: `en` for a value starting with `en`, otherwise `pt-BR` |
+| `language`                                              | `en`                                                                                                                                       | Language of the label descriptions: `pt-BR` for a value starting with `pt`, otherwise `en` |
 
 Patterns use shell matching where `*` also matches `/`, so `app/Policies/*` covers subdirectories. Only the latest review of each owner, member or collaborator with write access (write, maintain or admin) counts, and only when it approves the current commit or an earlier one with the same changes (the diff against the base with its line positions, plus each file's mode, so merging or rebasing onto a newer base keeps the approval unless the base changed the pull request's files before or next to its changes; binary files are compared by content; when GitHub cannot compare them, over 300 files, a patch too large to list or a repository tree too large to read, only the current commit counts); bot reviews never count. A renamed file is classified by its old path too (moving a migration to `tests/` is high risk), and a pull request with more than 3000 changed files is high risk, because GitHub lists only the first 3000.
 
@@ -242,7 +242,7 @@ Patterns use shell matching where `*` also matches `/`, so `app/Policies/*` cove
 | `max-turns` / `timeout-minutes`      | `60` / `45`      | Limits per fix                                                        |
 | `php-version` / `node-version`       | detected         | Override the environment versions                                     |
 | `extra-instructions`                 | empty            | Extra instructions for this project (no double quotes)                |
-| `language`                           | `pt-BR`          | Language of what Claude writes for the team (e.g. `pt-BR`, `en`; no double quotes); the fixed texts exist in `pt-BR` and `en`, other languages get `pt-BR` |
+| `language`                           | `en`             | Language of what Claude writes for the team (e.g. `en`, `pt-BR`; no double quotes); the fixed texts exist in `en` and `pt-BR`, other languages get `en` |
 | `allowed-tools` / `disallowed-tools` | same as `claude` | Tools Claude may or may never use                                     |
 | `plugin-marketplaces` / `plugins`    | same as `claude` | Extra Claude Code plugins                                        |
 
@@ -285,7 +285,7 @@ Called by `project` once per environment, and for rollbacks. Reads the environme
 | `github-deployments` | `true` | Record the deploy in the repository's **Deployments**; `false` still uses the environment (custom deployment protection rules need the record: with them, `false` fails the job) |
 | `timeout-minutes` | `60`      | Job timeout                                                                                     |
 | `monitoring`      | `nightwatch` | Monitoring service named in the issue of a failed deploy, and marked with each deploy when it has deploy markers (`none`: no service) |
-| `language`        | `pt-BR`   | Language of the issues and comments: `en` for a value starting with `en`, otherwise `pt-BR`     |
+| `language`        | `en`      | Language of the issues and comments: `pt-BR` for a value starting with `pt`, otherwise `en`     |
 
 An automatic rollback is watched for 3 minutes; a rollback from the `rollback` label (`project`) for 5.
 
@@ -296,7 +296,7 @@ Called by the `promote` job of `project` on pushes when `production-branch` and 
 | Input               | Default  | Description                    |
 | ------------------- | -------- | ------------------------------ |
 | `production-branch` | required | Branch deployed to production  |
-| `language`          | `pt-BR`  | Language of the pull request texts: `en` for a value starting with `en`, otherwise `pt-BR` |
+| `language`          | `en`     | Language of the pull request texts: `pt-BR` for a value starting with `pt`, otherwise `en` |
 
 Secrets: `RELEASE_APP_CLIENT_ID` and `RELEASE_APP_PRIVATE_KEY` (optional), of the GitHub App in [Organization setup, step 6](organization-setup.md#6-create-the-release-github-app). Without them the pull requests are opened with the workflow token and run no checks; the repository must have **Allow GitHub Actions to create and approve pull requests** on (setup turns it on; see [Production branch](deploy.md#production-branch)).
 
@@ -308,7 +308,7 @@ When a merge conflicts, the pull request above gets a comment saying to merge by
 
 | Input | Default | Description |
 | --- | --- | --- |
-| `language` | `pt-BR` | Language of the comments (`pt-BR` or `en`) |
+| `language` | `en`    | Language of the comments (`en` or `pt-BR`) |
 
 Secrets: `RELEASE_APP_CLIENT_ID` and `RELEASE_APP_PRIVATE_KEY`, the [release GitHub App](organization-setup.md#6-create-the-release-github-app), required: a merge pushed with the workflow token would run no checks on the pull request above, so the job fails without them, and `check` reports it. The App has no `workflows` permission, so a change to `.github/workflows/` in the pull request below cannot be merged this way (the job fails; merge it by hand).
 
@@ -327,7 +327,7 @@ Called by `project` on `repository_dispatch` events of type `incident`, sent by 
 | `max-turns` / `timeout-minutes`   | `40` / `30`                    | Limits                                                                                        |
 | `plugin-marketplaces` / `plugins` | same as `claude`               | Extra Claude Code plugins                                                                |
 | `extra-instructions`              | empty                          | Extra instructions for this project (no double quotes)                                        |
-| `language`                        | `pt-BR`                        | Language of what Claude writes for the team (e.g. `pt-BR`, `en`; no double quotes); the fixed texts exist in `pt-BR` and `en`, other languages get `pt-BR` |
+| `language`                        | `en`                           | Language of what Claude writes for the team (e.g. `en`, `pt-BR`; no double quotes); the fixed texts exist in `en` and `pt-BR`, other languages get `en` |
 
 Secret: `CLAUDE_CODE_OAUTH_TOKEN` (required).
 

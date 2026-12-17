@@ -15,8 +15,8 @@ on:
         description: Stack of the package (laravel, php or js); js also writes the version to package.json and publishes to npm
       language:
         type: string
-        default: pt-BR
-        description: Language of the release pull request and of the changelog headings (pt-BR or en; other languages get pt-BR)
+        default: en
+        description: Language of the release pull request and of the changelog headings (en or pt-BR; other languages get en)
     secrets:
       # The release GitHub App, which opens the release pull request and pushes its branch: with the workflow token, the
       # pull request runs no workflows, so its required checks never report and a protected branch cannot merge it

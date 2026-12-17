@@ -69,7 +69,7 @@ It ends with the commit to make and, without a ruleset, the `protect` command to
        #   security-review: false  # no security review, nor its required check pipeline / security / security
        #   risk-gate: false        # no risk gate, nor its required check pipeline / gate / gate
        #   release: true           # release pull request, tag, GitHub release and npm
-       #   language: en            # what is written for the team; pt-BR by default
+       #   language: pt-BR         # what is written for the team; en by default
    ```
 
 3. After the first pull request shows its checks, protect the default branch from the package folder:

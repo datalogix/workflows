@@ -9,7 +9,7 @@ import {
   templateBase,
   withInputs,
 } from '../../lib/workflow-file.js';
-import { DEFAULT_LANGUAGE } from '../../lib/claude.js';
+import { DEFAULT_LANGUAGE, V2_LANGUAGE } from '../../lib/claude.js';
 import { TOOL_INPUTS, toolAnswers, toolInputs } from '../../lib/tools.js';
 
 export { DEFAULT_LANGUAGE };
@@ -58,17 +58,17 @@ export const LAYERS = {
   fixCi: 'fix-ci',
   fixSecurity: 'fix-security',
 };
-// The layers a v2 file had off by default, which v3 turns on: setup writes them off when it moves the file to v3
-const V2_OFF = { 'fix-security': 'false' };
+// The defaults of v2 that v3 changed: setup writes them when it moves a file to v3, so moving changes nothing
+const V2_DEFAULTS = { 'fix-security': 'false', language: V2_LANGUAGE };
 // Defaults of the approvals inputs of project.yml
 const APPROVALS = { approvalsMedium: ['approvals-medium', '1'], approvalsHigh: ['approvals-high', '1'] };
 
 /**
- * The inputs of a project's workflow file, with the layers a v2 file had off by default written off, so moving it to
- * v3 turns nothing on.
+ * The inputs of a project's workflow file, with the defaults of v2 that v3 changed written out (V2_DEFAULTS), so
+ * moving it to v3 changes nothing.
  */
 export const projectInputs = (inputs, workflow = '') => ({
-  ...(callsOlderMajor(workflow, PROJECT_REF) ? V2_OFF : {}),
+  ...(callsOlderMajor(workflow, PROJECT_REF) ? V2_DEFAULTS : {}),
   ...inputs,
 });
 

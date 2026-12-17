@@ -5,7 +5,7 @@ Packages can release new versions from their commits, off by default: [`package-
 ## How it works
 
 1. **Every push to the default branch** whose tests passed opens or updates the **release pull request**, from the `datalogix/release` branch. It is rebuilt from the pushed commit each time, with one commit, `chore(release): vX.Y.Z`, that:
-   - adds the version's section to `CHANGELOG.md` (created when missing), with the commits since the last tag under Breaking changes, Features, Fixes and Other changes (in the team `language`; pt-BR by default);
+   - adds the version's section to `CHANGELOG.md` (created when missing), with the commits since the last tag under Breaking changes, Features, Fixes and Other changes (in the team `language`; en by default);
    - for a JavaScript package, sets that version in `package.json` (and `package-lock.json`).
 2. **Merging it** (any merge method) tags the merge commit `vX.Y.Z` and creates the GitHub release with that section as its notes, once the tests of that push pass.
    - **Composer packages**: Packagist reads the new tag, through the GitHub integration it already has.

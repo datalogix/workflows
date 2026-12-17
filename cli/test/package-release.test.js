@@ -34,9 +34,9 @@ test('writes release only with releases on, as an input of the pipeline job', as
 });
 
 test('writes the stack and the language once, in the pipeline job', async () => {
-  const js = await renderPackageWorkflow('', 'main', { release: true, stack: 'js', language: 'en' });
-  expect(parseInputs(js)).toStrictEqual({ stack: 'js', release: 'true', language: 'en' });
-  expect(answersOf(js).language).toBe('en');
+  const js = await renderPackageWorkflow('', 'main', { release: true, stack: 'js', language: 'pt-BR' });
+  expect(parseInputs(js)).toStrictEqual({ stack: 'js', release: 'true', language: 'pt-BR' });
+  expect(answersOf(js).language).toBe('pt-BR');
 });
 
 test('moves the claude and release jobs of a v2 file into the pipeline job', async () => {
@@ -110,6 +110,11 @@ test('moves the claude and release jobs of a v2 file into the pipeline job', asy
   expect(v3).toContain('  pull_request_review:');
   // Answered, it writes the same
   expect(await renderPackageWorkflow(v3, 'main', {})).toBe(v3);
+
+  // A v2 file without language wrote in pt-BR, its default: it stays so, now that the default is en
+  const portuguese = v2.replace('      language: en\n', '');
+  expect(parseInputs(await renderPackageWorkflow(portuguese, 'main', {})).language).toBe('pt-BR');
+  expect(answersOf(portuguese).language).toBe('pt-BR');
 });
 
 test('asks for the release App without it, and for an npm token only for a js package', () => {
