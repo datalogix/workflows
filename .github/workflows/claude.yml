@@ -63,6 +63,10 @@ on:
         type: boolean
         default: false
         description: Sign commits through the GitHub API (does not support rebase or other complex git operations)
+      allowed-bots:
+        type: string
+        default: ""
+        description: Bots that may run Claude (by label, assignment or @claude), comma-separated (with or without [bot]), or * for every bot; empty allows none. Claude then runs with write access on what the bot wrote
       allowed-tools:
         type: string
         default: Read,Write,Edit,MultiEdit,Grep,Glob,Bash(*),mcp__laravel-boost__*
@@ -107,7 +111,8 @@ jobs:
        !contains(github.event.issue.labels.*.name, inputs.plan-label)) ||
       (github.event_name == 'issues' && github.event.action == 'assigned' && inputs.assignee != '' && github.event.assignee.login == inputs.assignee) ||
       (
-        contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association || github.event.review.author_association || github.event.issue.author_association) &&
+        (contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association || github.event.review.author_association || github.event.issue.author_association) ||
+         (github.event.sender.type == 'Bot' && inputs.allowed-bots != '')) &&
         (
           (github.event_name == 'issue_comment' && contains(github.event.comment.body, inputs.trigger-phrase)) ||
           (github.event_name == 'pull_request_review_comment' && contains(github.event.comment.body, inputs.trigger-phrase)) ||
@@ -127,10 +132,13 @@ jobs:
     steps:
       # Claude pushes and runs commands with the Claude token: only for users who can push to the repository. The
       # author_association above does not tell it (an organization member or a collaborator may have only read or
-      # triage access, and labels only need triage). A user without access to the repository (404) has no permission
+      # triage access, and labels only need triage). A user without access to the repository (404) has no permission;
+      # a bot runs Claude only when allowed-bots names it (the condition above lets any bot's comment reach this step)
       - name: Require write access
         id: access
         uses: datalogix/workflows/.github/actions/write-access@v3
+        with:
+          allowed-bots: ${{ inputs.allowed-bots }}
 
       # A fork's code would run with write access and the Claude token: comments on fork PRs are ignored. Review
       # events carry the head repository; a comment on a PR (issue_comment) does not, so it is read from the API.
@@ -197,6 +205,7 @@ jobs:
           APP_ENV: ${{ inputs.stack == 'php' && 'test' || 'testing' }}
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          allowed_bots: ${{ inputs.allowed-bots }}
 
           trigger_phrase: ${{ inputs.trigger-phrase }}
           label_trigger: ${{ inputs.label }}
@@ -251,6 +260,8 @@ jobs:
       - name: Require write access
         id: access
         uses: datalogix/workflows/.github/actions/write-access@v3
+        with:
+          allowed-bots: ${{ inputs.allowed-bots }}
 
       - name: Checkout code
         if: steps.access.outputs.skip != 'true'
@@ -275,6 +286,7 @@ jobs:
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          allowed_bots: ${{ inputs.allowed-bots }}
 
           plugin_marketplaces: |
             ${{ steps.plugins.outputs.marketplace }}
