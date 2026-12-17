@@ -55,7 +55,7 @@ jobs:
           permission-pull-requests: write
 
       - name: Update the pull requests based on this one
-        uses: datalogix/workflows/.github/actions/stacked@v2
+        uses: datalogix/workflows/.github/actions/stacked@v3
         with:
           branch: ${{ github.event.pull_request.head.ref }}
           pull-request: ${{ github.event.pull_request.number }}

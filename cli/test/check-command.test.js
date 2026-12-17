@@ -72,7 +72,7 @@ test('exits with 0 on warnings only and with 1 on errors', async (t) => {
   expect(clack.outro).toHaveBeenCalledWith('0 error(s), 1 warning(s)');
   // Each warning with its hint, each item that is set up on a line of its own
   expect(clack.log.warn.mock.calls.map(([line]) => stripVTControlCharacters(line))).toStrictEqual([
-    'The default branch has no "datalogix" ruleset, so its checks may be only advice  → npx --allow-git=root github:datalogix/workflows#v2 protect',
+    'The default branch has no "datalogix" ruleset, so its checks may be only advice  → npx --allow-git=root github:datalogix/workflows#v3 protect',
   ]);
   expect(clack.log.success).toHaveBeenCalledWith('Code owners of .github/: @ana');
   expect(clack.log.success).toHaveBeenCalledWith('Clover report for the minimum coverage (100%)');

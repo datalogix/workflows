@@ -80,7 +80,7 @@ jobs:
       # without the dependencies
       - name: Setup JavaScript
         id: setup
-        uses: datalogix/workflows/.github/actions/setup-js@v2
+        uses: datalogix/workflows/.github/actions/setup-js@v3
         with:
           node-version: ${{ inputs.node-version }}
 
@@ -150,7 +150,7 @@ jobs:
       # the merge queue group changes, on every tracked file on other events
       - name: JS style
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        uses: datalogix/workflows/.github/actions/js-lint@v2
+        uses: datalogix/workflows/.github/actions/js-lint@v3
         with:
           eslint: ${{ inputs.eslint }}
           prettier: ${{ inputs.prettier }}
@@ -195,7 +195,7 @@ jobs:
       # reports as no tests ran
       - name: Coverage
         if: ${{ !cancelled() && steps.setup.outcome == 'success' && inputs.test-command != 'none' && steps.tests.outcome != 'failure' }}
-        uses: datalogix/workflows/.github/actions/coverage@v2
+        uses: datalogix/workflows/.github/actions/coverage@v3
         with:
           min-coverage: ${{ inputs.min-coverage }}
           since: ${{ runner.temp }}/tests-started

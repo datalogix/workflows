@@ -7,7 +7,7 @@ Packages call `package`, their single entry point, like `project` for apps. Toda
 After the [organization setup](../organization-setup.md), from the package folder:
 
 ```bash
-npx --allow-git=root github:datalogix/workflows#v2 setup
+npx --allow-git=root github:datalogix/workflows#v3 setup
 ```
 
 It detects a Laravel package (no `artisan`, and a `composer.json` that requires `laravel/framework`, `illuminate/*` or `orchestra/testbench` or has `extra.laravel`) and asks you to confirm (`--kind package` answers it; `--yes` takes what it detected; a `composer.json` without Laravel is a [PHP package](../php/package.md)). When `.github/workflows/datalogix.yml` already calls the app workflow, setup refuses to set the folder up as a package: remove the file first. Then it asks for the lint checks and the test suite (as for an app, starting from what `composer.json` requires: see [Lint and test suite](app-tests.md#lint-and-test-suite); the suggested test command is `vendor/bin/pest` or `vendor/bin/phpunit` when `composer test` also lints), the databases the tests run on (`database`, SQLite only by default, `--database sqlite,mysql,postgres`: see [Databases](package-tests.md#databases)), whether the tests run the `typecheck`, `lint` and `test` scripts of `package.json` (`js`, asked when it has one of them) and, when they do, the typecheck (`typecheck`) and the `test` script (`js-tests`), each asked when it exists, the Codecov token (only when the package uploads coverage, so not with `tests: false`, `coverage: false` or the test suite off, and cannot read a `CODECOV_TOKEN` secret; empty skips coverage uploads), whether you work alone on the package and, with a team, who must approve changes to `.github/`, and:
@@ -42,7 +42,7 @@ It ends with the commit to make and, without a ruleset, the `protect` command to
 
    jobs:
      pipeline:
-       uses: datalogix/workflows/.github/workflows/package.yml@v2
+       uses: datalogix/workflows/.github/workflows/package.yml@v3
        # Only CODECOV_TOKEN is used, for coverage reports
        secrets: inherit
        # All inputs are optional:
@@ -58,12 +58,12 @@ It ends with the commit to make and, without a ruleset, the `protect` command to
 3. After the first pull request shows its checks, protect the default branch from the package folder:
 
    ```bash
-   npx --allow-git=root github:datalogix/workflows#v2 protect
+   npx --allow-git=root github:datalogix/workflows#v3 protect
    ```
 
    It stops when the workflow file is missing or does not call `package.yml` at `v2` or one of its tags (`v2.1.0`), even with `--yes` (a v1 file calls `laravel-tests.yml@v1`: run setup first). A file that calls a branch or a commit (to test a change) gets a warning, and `protect` asks before going on (`--yes` goes on). It requires pull requests and the `pipeline / tests / all-checks` check, and asks whether you work alone on the package (`--solo` / `--no-solo` answers it): with a team, changes to `.github/` also need the approval of its code owners (`.github/CODEOWNERS`).
 
-To see what is missing, run `npx --allow-git=root github:datalogix/workflows#v2 check` from the package folder. In a package (its workflow file calls `package.yml`, or the folder looks like a Laravel package) it checks only the workflow file, the ruleset (as for an app: see [Checking the app](app.md#checking-the-app)), the Codecov token (unless `tests: false` or `coverage: false`) and the code owners of `.github/`.
+To see what is missing, run `npx --allow-git=root github:datalogix/workflows#v3 check` from the package folder. In a package (its workflow file calls `package.yml`, or the folder looks like a Laravel package) it checks only the workflow file, the ruleset (as for an app: see [Checking the app](app.md#checking-the-app)), the Codecov token (unless `tests: false` or `coverage: false`) and the code owners of `.github/`.
 
 ## Claude and the risk gate (optional)
 

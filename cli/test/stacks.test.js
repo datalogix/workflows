@@ -51,7 +51,7 @@ test('lets the workflow file decide the kind', async (t) => {
   expect(
     await detect(t, {
       artisan: '',
-      [WORKFLOW_PATH]: '    uses: datalogix/workflows/.github/workflows/package.yml@v2\n',
+      [WORKFLOW_PATH]: '    uses: datalogix/workflows/.github/workflows/package.yml@v3\n',
     }),
   ).toStrictEqual(PACKAGE);
   expect(
@@ -69,7 +69,7 @@ test('lets the workflow file decide the kind', async (t) => {
 
 // A package workflow file that names its stack
 const naming = (stack, entry = 'package') =>
-  `    uses: datalogix/workflows/.github/workflows/${entry}.yml@v2\n    with:\n      stack: ${stack}\n`;
+  `    uses: datalogix/workflows/.github/workflows/${entry}.yml@v3\n    with:\n      stack: ${stack}\n`;
 
 test('reads the stack input in any case, as GitHub compares it', async (t) => {
   expect(await detect(t, { [WORKFLOW_PATH]: naming('laravel') })).toStrictEqual(PACKAGE);
@@ -170,7 +170,7 @@ test('takes a JavaScript project whose composer.json is only for tooling, or a N
 });
 
 test('keeps a JavaScript workflow file on js whatever composer.json says', async (t) => {
-  const file = '    uses: datalogix/workflows/.github/workflows/package.yml@v2\n    with:\n      stack: js\n';
+  const file = '    uses: datalogix/workflows/.github/workflows/package.yml@v3\n    with:\n      stack: js\n';
   const library = composer({ autoload: { 'psr-4': { 'Acme\\': 'src/' } } });
   expect(await detect(t, { 'package.json': '{}', 'composer.json': library, [WORKFLOW_PATH]: file })).toStrictEqual([
     'js',
@@ -201,7 +201,7 @@ test('tells a PHP package without Laravel from a PHP app', async (t) => {
 
 test('keeps a package workflow file without a stack input on laravel, its default', async (t) => {
   // composer.json does not name Laravel, but the file runs the Laravel package tests
-  const file = '    uses: datalogix/workflows/.github/workflows/package.yml@v2\n';
+  const file = '    uses: datalogix/workflows/.github/workflows/package.yml@v3\n';
   expect(await detect(t, { 'composer.json': '{}', [WORKFLOW_PATH]: file })).toStrictEqual(PACKAGE);
   expect(await detect(t, { 'composer.json': LARAVEL_PACKAGE, [WORKFLOW_PATH]: naming('php') })).toStrictEqual(
     PHP_PACKAGE,
@@ -324,6 +324,6 @@ test('takes the stack and kind from the flags, app being the project kind', () =
 
 test('tells a project workflow file from a package one', async () => {
   expect(workflowKind(laravel, await renderProjectWorkflow({ deploy: 'none' }))).toBe('project');
-  expect(workflowKind(laravel, '    uses: datalogix/workflows/.github/workflows/package.yml@v2\n')).toBe('package');
-  expect(workflowKind(laravel, '    uses: datalogix/workflows/.github/workflows/claude.yml@v2\n')).toBe(null);
+  expect(workflowKind(laravel, '    uses: datalogix/workflows/.github/workflows/package.yml@v3\n')).toBe('package');
+  expect(workflowKind(laravel, '    uses: datalogix/workflows/.github/workflows/claude.yml@v3\n')).toBe(null);
 });

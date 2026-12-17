@@ -32,7 +32,7 @@ permissions:
 
 jobs:
   pipeline:
-    uses: datalogix/workflows/.github/workflows/project.yml@v2
+    uses: datalogix/workflows/.github/workflows/project.yml@v3
     secrets: inherit
     # All inputs are optional:
     # with:

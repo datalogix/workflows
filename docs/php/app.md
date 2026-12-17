@@ -9,7 +9,7 @@ Claude follows the `core` and `php` plugins ([Claude's conventions](../claude.md
 After the [organization setup](../organization-setup.md), from the app folder:
 
 ```bash
-npx --allow-git=root github:datalogix/workflows#v2 setup
+npx --allow-git=root github:datalogix/workflows#v3 setup
 ```
 
 It detects a PHP app (a `composer.json` without `artisan` and without Laravel, not a [JavaScript project with a tooling `composer.json`](../js/app.md#step-1-run-setup), with Symfony's `bin/console`, a `public/index.php` or `web/index.php`, Craft's `craft` or Composer's `type: project`; any other `composer.json` is a [PHP package](package.md)) and asks you to confirm (`--stack php --kind app` answers it). A Symfony app is one with `bin/console` and `symfony/framework-bundle`; everything else is plain PHP.

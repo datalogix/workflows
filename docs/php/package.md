@@ -9,7 +9,7 @@ PHP apps without Laravel (Symfony, plain PHP) call `project` instead: see [Addin
 After the [organization setup](../organization-setup.md), from the package folder:
 
 ```bash
-npx --allow-git=root github:datalogix/workflows#v2 setup
+npx --allow-git=root github:datalogix/workflows#v3 setup
 ```
 
 It detects a PHP package (a `composer.json` without `artisan` and without Laravel, that is not a [JavaScript project with a tooling `composer.json`](../js/package.md#setup): no `laravel/framework`, `illuminate/*` or `orchestra/testbench` requirement and no `extra.laravel`) and asks you to confirm (`--stack php --kind package` answers it; `--yes` takes what it detected). Any `type` but `project` counts as a package, Composer's default being `library`; a `composer.json` with `type: project`, `bin/console`, `public/index.php`, `web/index.php` or `craft` is a [PHP app](app.md). A folder with both `composer.json` and `package.json` is a PHP project, not a JavaScript one.
@@ -25,7 +25,7 @@ Follow [Adding a Laravel package](../laravel/package.md#by-hand), with `stack: p
 ```yaml
 jobs:
   pipeline:
-    uses: datalogix/workflows/.github/workflows/package.yml@v2
+    uses: datalogix/workflows/.github/workflows/package.yml@v3
     secrets: inherit
     with:
       stack: php

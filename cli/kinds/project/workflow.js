@@ -13,7 +13,7 @@ import { TOOL_INPUTS, toolAnswers, toolInputs } from '../../lib/tools.js';
 
 export { DEFAULT_LANGUAGE };
 
-export const PROJECT_REF = 'datalogix/workflows/.github/workflows/project.yml@v2';
+export const PROJECT_REF = 'datalogix/workflows/.github/workflows/project.yml@v3';
 // Default of the monitoring input of project.yml
 const DEFAULT_MONITORING = 'nightwatch';
 

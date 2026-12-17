@@ -20,7 +20,7 @@ The inputs are those of a Laravel package, except `laravel` and `database`, whic
 ```yaml
 jobs:
   pipeline:
-    uses: datalogix/workflows/.github/workflows/package.yml@v2
+    uses: datalogix/workflows/.github/workflows/package.yml@v3
     secrets: inherit
     with:
       stack: php

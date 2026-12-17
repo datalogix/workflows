@@ -205,7 +205,7 @@ jobs:
       # without the dependencies
       - name: Setup Laravel
         id: setup
-        uses: datalogix/workflows/.github/actions/setup-laravel@v2
+        uses: datalogix/workflows/.github/actions/setup-laravel@v3
         with:
           php-version: ${{ inputs.php-version }}
           node-version: ${{ inputs.node-version }}
@@ -333,7 +333,7 @@ jobs:
       # Shown in the job summary; fails only below min-coverage
       - name: Coverage
         if: ${{ !cancelled() && steps.tests.outcome == 'success' }}
-        uses: datalogix/workflows/.github/actions/coverage@v2
+        uses: datalogix/workflows/.github/actions/coverage@v3
         with:
           min-coverage: ${{ inputs.min-coverage }}
           since: ${{ runner.temp }}/tests-started
@@ -406,7 +406,7 @@ jobs:
       # the merge queue group changes, on every tracked file on other events
       - name: JS style
         if: ${{ !cancelled() && steps.setup.outcome == 'success' && steps.js.outcome == 'success' }}
-        uses: datalogix/workflows/.github/actions/js-lint@v2
+        uses: datalogix/workflows/.github/actions/js-lint@v3
         with:
           eslint: ${{ inputs.eslint }}
           prettier: ${{ inputs.prettier }}

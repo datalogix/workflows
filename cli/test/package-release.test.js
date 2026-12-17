@@ -1,10 +1,7 @@
 import { expect, test, vi } from 'vitest';
-import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import { inspectRelease } from '../kinds/package/release.js';
-import { RELEASE_JOB, renderPackageWorkflow, workflowAnswers } from '../kinds/package/workflow.js';
-import { packageRoot } from '../lib/project.js';
-import { hasJob, jobPermissions, jobText, parseInputs } from '../lib/workflow-file.js';
+import { renderPackageWorkflow, V2_CLAUDE_JOB, V2_RELEASE_JOB, workflowAnswers } from '../kinds/package/workflow.js';
+import { hasJob, parseInputs } from '../lib/workflow-file.js';
 import jsPackage from '../stacks/js/package.js';
 import laravelPackage from '../stacks/laravel/package.js';
 import { fakeGitHub, folder, PACKAGE_STATE, runResults, tempRoot } from './helpers.js';
@@ -17,52 +14,85 @@ vi.mock('@clack/prompts', async (importOriginal) => ({
 
 const answersOf = (workflow) => workflowAnswers(parseInputs(workflow), workflow);
 
-test('writes the release job only with releases on, as in examples/package-release.yml', async () => {
+test('writes release only with releases on, as an input of the pipeline job', async () => {
   const off = await renderPackageWorkflow('', 'main', { release: false });
-  expect(hasJob(off, RELEASE_JOB)).toBe(false);
+  expect(parseInputs(off).release).toBeUndefined();
   expect(answersOf(off).release).toBe(false);
 
   const on = await renderPackageWorkflow('', 'main', { release: true, stack: 'laravel' });
-  const example = await readFile(join(packageRoot, 'examples', 'package-release.yml'), 'utf8');
-  expect(jobText(on, RELEASE_JOB)).toBe(jobText(example, RELEASE_JOB));
-  expect(jobPermissions(on, RELEASE_JOB)).toStrictEqual({
-    contents: 'write',
-    'pull-requests': 'write',
-    'id-token': 'write',
-  });
-  // The tests keep contents: read
-  expect(on).toMatch(/^permissions:\n {2}contents: read$/m);
+  expect(parseInputs(on)).toStrictEqual({ release: 'true' });
+  expect(hasJob(on, V2_RELEASE_JOB)).toBe(false);
+  // The file grants what package.yml's jobs ask for, releases included
+  expect(on).toMatch(
+    /^permissions:\n {2}contents: write\n {2}pull-requests: write\n(?: {2}.*\n)* {2}id-token: write$/m,
+  );
   expect(answersOf(on).release).toBe(true);
 
   // Unanswered: kept; turned off: gone
-  expect(hasJob(await renderPackageWorkflow(on, 'main', {}), RELEASE_JOB)).toBe(true);
-  expect(hasJob(await renderPackageWorkflow(on, 'main', { release: false }), RELEASE_JOB)).toBe(false);
+  expect(parseInputs(await renderPackageWorkflow(on, 'main', {})).release).toBe('true');
+  expect(parseInputs(await renderPackageWorkflow(on, 'main', { release: false })).release).toBeUndefined();
 });
 
-test('writes the stack and the language of the release job, and keeps its other inputs', async () => {
+test('writes the stack and the language once, in the pipeline job', async () => {
   const js = await renderPackageWorkflow('', 'main', { release: true, stack: 'js', language: 'en' });
-  expect(parseInputs(js, RELEASE_JOB)).toStrictEqual({ stack: 'js', language: 'en' });
+  expect(parseInputs(js)).toStrictEqual({ stack: 'js', release: 'true', language: 'en' });
   expect(answersOf(js).language).toBe('en');
-
-  const edited = js.replace('      language: en', '      language: en\n      extra: kept');
-  expect(
-    parseInputs(await renderPackageWorkflow(edited, 'main', { release: true, stack: 'js' }), RELEASE_JOB),
-  ).toStrictEqual({
-    stack: 'js',
-    language: 'en',
-    extra: 'kept',
-  });
 });
 
-test('writes the release job next to the claude job of the Claude layers', async () => {
-  const both = await renderPackageWorkflow('', 'main', { release: true, riskGate: true, stack: 'php' });
-  expect(hasJob(both, 'claude')).toBe(true);
-  expect(hasJob(both, RELEASE_JOB)).toBe(true);
-  expect(answersOf(both)).toMatchObject({ riskGate: true, release: true });
-  // Without the layers, only the claude job goes
-  const releaseOnly = await renderPackageWorkflow(both, 'main', { release: true, riskGate: false, stack: 'php' });
-  expect(hasJob(releaseOnly, 'claude')).toBe(false);
-  expect(hasJob(releaseOnly, RELEASE_JOB)).toBe(true);
+test('moves the claude and release jobs of a v2 file into the pipeline job', async () => {
+  const v2 = [
+    'name: datalogix',
+    'on:',
+    '  push:',
+    '    branches: [main]',
+    'permissions:',
+    '  contents: read',
+    'jobs:',
+    '  pipeline:',
+    '    uses: datalogix/workflows/.github/workflows/package.yml@v2',
+    '    secrets: inherit',
+    '    with:',
+    '      pint: false',
+    '',
+    '  claude:',
+    '    needs: pipeline',
+    '    uses: datalogix/workflows/.github/workflows/package-claude.yml@v2',
+    '    with:',
+    '      tests-result: ${{ needs.pipeline.result }}',
+    '      claude: true',
+    '      risk-gate: true',
+    '      model: sonnet',
+    '      language: en',
+    '',
+    '  release:',
+    '    needs: pipeline',
+    '    uses: datalogix/workflows/.github/workflows/package-release.yml@v2',
+    '    with:',
+    '      stack: laravel',
+    '',
+  ].join('\n');
+  const answers = answersOf(v2);
+  expect(answers).toMatchObject({ claude: true, riskGate: true, release: true, language: 'en', pint: false });
+
+  // Unanswered, setup keeps what the file says, now in the pipeline job
+  const v3 = await renderPackageWorkflow(v2, 'main', {});
+  expect(hasJob(v3, V2_CLAUDE_JOB)).toBe(false);
+  expect(hasJob(v3, V2_RELEASE_JOB)).toBe(false);
+  expect(v3).toContain('package.yml@v3');
+  expect(parseInputs(v3)).toStrictEqual({
+    pint: 'false',
+    language: 'en',
+    claude: 'true',
+    'risk-gate': 'true',
+    model: 'sonnet',
+    release: 'true',
+  });
+  expect(answersOf(v3)).toMatchObject({ claude: true, riskGate: true, release: true, language: 'en' });
+  // The events of the layers that are on: claude and the risk gate
+  expect(v3).toContain('  issue_comment:');
+  expect(v3).toContain('  pull_request_review:');
+  // Answered, it writes the same
+  expect(await renderPackageWorkflow(v3, 'main', {})).toBe(v3);
 });
 
 test('asks for the release App without it, and for an npm token only for a js package', () => {
@@ -129,9 +159,9 @@ test('reads what releases need from the folder', async (t) => {
   });
 });
 
-test('reports what releases lack: the job permissions, the App, and what the folder says', async () => {
+test('reports what releases lack: the permissions, the App, and what the folder says', async () => {
   const workflow = (await renderPackageWorkflow('', 'main', { release: true, stack: 'js' })).replace(
-    '      id-token: write\n',
+    '  id-token: write\n',
     '',
   );
   const items = await jsPackage.evaluate({
@@ -145,7 +175,7 @@ test('reports what releases lack: the job permissions, the App, and what the fol
     publishingWorkflows: ['publish.yml'],
   });
   const titles = (level) => items.filter((item) => item.level === level).map((item) => item.title);
-  expect(titles('error')).toContainEqual(expect.stringContaining('The release job lacks id-token: write'));
+  expect(titles('error')).toContainEqual(expect.stringContaining('The workflow file lacks id-token: write'));
   expect(titles('error')).toContainEqual(expect.stringContaining('No release GitHub App'));
   expect(titles('warn')).toContainEqual(expect.stringContaining('workspaces'));
   expect(titles('warn')).toContainEqual(expect.stringContaining("package.json's repository"));

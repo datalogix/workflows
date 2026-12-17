@@ -3,15 +3,15 @@
 The `setup`, `check` and `protect` commands that configure Datalogix projects for these workflows, and `org`, which sets up what every project of an organization shares. An organization admin may run `org` once, first (optional: issue forms and the monitoring relay); then projects run the others, e.g.:
 
 ```bash
-npx --allow-git=root github:datalogix/workflows#v2 org
-npx --allow-git=root github:datalogix/workflows#v2 setup
+npx --allow-git=root github:datalogix/workflows#v3 org
+npx --allow-git=root github:datalogix/workflows#v3 setup
 ```
 
 How to use them is in [Adding a Laravel app](../docs/laravel/app.md) and [Adding a Laravel package](../docs/laravel/package.md). This page is for working on them.
 
 ## How it is released
 
-There is no npm package: `npx` downloads this repository at the `v2` tag, installs the dependencies of the root [`package.json`](../package.json) and runs [`index.js`](index.js). The commands are therefore released together with the workflows, and the setup of `v2` always writes what the workflows of `v2` expect. Changes reach projects when a release moves the tag.
+There is no npm package: `npx` downloads this repository at the `v3` tag, installs the dependencies of the root [`package.json`](../package.json) and runs [`index.js`](index.js). The commands are therefore released together with the workflows, and the setup of `v2` always writes what the workflows of `v2` expect. Changes reach projects when a release moves the tag.
 
 To try a branch before releasing it, run it from a project folder:
 

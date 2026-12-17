@@ -130,7 +130,7 @@ jobs:
       # triage access, and labels only need triage). A user without access to the repository (404) has no permission
       - name: Require write access
         id: access
-        uses: datalogix/workflows/.github/actions/write-access@v2
+        uses: datalogix/workflows/.github/actions/write-access@v3
 
       # A fork's code would run with write access and the Claude token: comments on fork PRs are ignored. Review
       # events carry the head repository; a comment on a PR (issue_comment) does not, so it is read from the API.
@@ -167,7 +167,7 @@ jobs:
       - name: Setup Laravel
         if: steps.access.outputs.skip != 'true' && steps.fork.outputs.skip != 'true' && contains(fromJSON('["laravel", "php"]'), inputs.stack)
         id: setup
-        uses: datalogix/workflows/.github/actions/setup-laravel@v2
+        uses: datalogix/workflows/.github/actions/setup-laravel@v3
         with:
           php-version: ${{ inputs.php-version }}
           node-version: ${{ inputs.node-version }}
@@ -176,14 +176,14 @@ jobs:
 
       - name: Setup JavaScript
         if: steps.access.outputs.skip != 'true' && steps.fork.outputs.skip != 'true' && inputs.stack == 'js'
-        uses: datalogix/workflows/.github/actions/setup-js@v2
+        uses: datalogix/workflows/.github/actions/setup-js@v3
         with:
           node-version: ${{ inputs.node-version }}
 
       - name: Locate the Datalogix plugins
         if: steps.access.outputs.skip != 'true' && steps.fork.outputs.skip != 'true'
         id: plugins
-        uses: datalogix/workflows/.github/actions/plugins@v2
+        uses: datalogix/workflows/.github/actions/plugins@v3
         with:
           stack: ${{ inputs.stack }}
           plugins: ${{ inputs.plugins }}
@@ -224,7 +224,7 @@ jobs:
 
       - name: Show Claude's error
         if: failure() && steps.claude.outcome == 'failure'
-        uses: datalogix/workflows/.github/actions/claude-error@v2
+        uses: datalogix/workflows/.github/actions/claude-error@v3
         with:
           execution-file: ${{ steps.claude.outputs.execution_file }}
 
@@ -250,7 +250,7 @@ jobs:
       # job (adding a label only needs triage access)
       - name: Require write access
         id: access
-        uses: datalogix/workflows/.github/actions/write-access@v2
+        uses: datalogix/workflows/.github/actions/write-access@v3
 
       - name: Checkout code
         if: steps.access.outputs.skip != 'true'
@@ -264,7 +264,7 @@ jobs:
       - name: Locate the Datalogix plugins
         if: steps.access.outputs.skip != 'true'
         id: plugins
-        uses: datalogix/workflows/.github/actions/plugins@v2
+        uses: datalogix/workflows/.github/actions/plugins@v3
         with:
           stack: ${{ inputs.stack }}
           plugins: ${{ inputs.plugins }}
@@ -291,7 +291,7 @@ jobs:
 
       - name: Show Claude's error
         if: failure() && steps.plan.outcome == 'failure'
-        uses: datalogix/workflows/.github/actions/claude-error@v2
+        uses: datalogix/workflows/.github/actions/claude-error@v3
         with:
           execution-file: ${{ steps.plan.outputs.execution_file }}
 

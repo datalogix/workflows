@@ -1,13 +1,11 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { SETUP } from '../../lib/evaluate.js';
 import { answersReleaseApp, hasReleaseApp, releaseAppSteps, releaseAppTask } from '../../lib/release-app.js';
 import { bold, clack, cyan, dim, orExit, question } from '../../lib/ui.js';
-import { grantedPermissions, grants, jobPermissions, WORKFLOW_PATH } from '../../lib/workflow-file.js';
-import { RELEASE_JOB } from './workflow.js';
+import { WORKFLOW_PATH } from '../../lib/workflow-file.js';
 
-// The releases of a package (package-release.yml, the release job of its workflow file): the question that turns them
-// on, the release GitHub App and the npm token they use, what check reports and what is left by hand
+// The releases of a package (package-release.yml, the release input of package.yml): the question that turns them on,
+// the release GitHub App and the npm token they use, what check reports and what is left by hand
 
 const releaseOn = (a) => a?.release === true;
 
@@ -160,22 +158,10 @@ export function releaseNextSteps(answers, { results = [], state, stack }) {
   return steps;
 }
 
-// What the release job uses: the release pull request (contents and pull-requests write), npm's OIDC token for js
-const RELEASE_PERMISSIONS = { contents: 'write', 'pull-requests': 'write' };
-
 /** check's items for releases, when the workflow file turns them on. */
 export function releaseItems({ ok, warn, error }, state, stack) {
   if (!releaseOn(state.current)) return;
   const js = stack.id === 'js';
-  if (state.workflow) {
-    const granted = jobPermissions(state.workflow, RELEASE_JOB) ?? grantedPermissions(state.workflow);
-    const needs = { ...RELEASE_PERMISSIONS, ...(js ? { 'id-token': 'write' } : {}) };
-    const missing = Object.entries(needs)
-      .filter(([scope, level]) => !grants(granted, scope, level))
-      .map(([scope, level]) => `${scope}: ${level}`);
-    if (missing.length)
-      error(`The release job lacks ${missing.join(', ')}, so the run of every push to the default branch fails`, SETUP);
-  }
   if (state.releaseApp) ok('Release pull requests opened by the release GitHub App');
   else if (state.canProtect)
     error(

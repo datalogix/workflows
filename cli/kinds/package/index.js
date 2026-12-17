@@ -35,12 +35,10 @@ import {
   releaseTasks,
 } from './release.js';
 import {
-  CLAUDE_JOB,
   claudeOn,
   FIX_CI,
   FIX_SECURITY,
   LAYER_EVENTS,
-  layersOn,
   PACKAGE_DATABASES,
   PACKAGE_LAYERS,
   PACKAGE_REF,
@@ -53,13 +51,12 @@ import {
 // code owners, and with a Claude layer on, the Claude token, the Claude GitHub App and the labels. A stack's package
 // module (cli/stacks/<stack>/package.js) calls packageKind with what only it knows.
 
-// Check of each layer that can be required, keyed by its answer in packageAnswers: the tests (package.yml, the
-// pipeline job) end in the all-checks job of the stack's package tests; the security review and the risk gate
-// (package-claude.yml, the claude job) are off unless the workflow file turns them on
+// Check of each layer that can be required, keyed by its answer in packageAnswers, the same as a project's: the
+// security review and the risk gate of a package are off unless the workflow file turns them on
 export const PACKAGE_CHECKS = {
-  tests: 'pipeline / tests / all-checks',
-  securityReview: `${CLAUDE_JOB} / security / security`,
-  riskGate: `${CLAUDE_JOB} / gate / gate`,
+  tests: 'pipeline / tests / tests',
+  securityReview: 'pipeline / security / security',
+  riskGate: 'pipeline / gate / gate',
 };
 
 /**
@@ -69,51 +66,47 @@ export const PACKAGE_CHECKS = {
 const checksOfPackage = (checks, a) =>
   checksOn(checks, { ...a, securityReview: a?.securityReview === true, riskGate: a?.riskGate === true });
 
-// What each layer needs of the workflow file: the events that run it and the permissions of the claude job (setup
-// writes them from examples/package-claude.yml; a file edited by hand may lack them)
+// The events that run each layer (setup writes them from examples/package.yml; a file edited by hand may lack them)
 const LAYER_NEEDS = {
-  claude: {
-    name: '@claude',
-    events: LAYER_EVENTS.claude,
-    permissions: { contents: 'write', 'pull-requests': 'write', issues: 'write', actions: 'read', 'id-token': 'write' },
-  },
-  review: {
-    name: 'the code review',
-    events: ['pull_request', ...LAYER_EVENTS.review],
-    permissions: { 'pull-requests': 'read', issues: 'read', 'id-token': 'write' },
-  },
-  securityReview: {
-    name: 'the security review',
-    events: ['pull_request', ...LAYER_EVENTS.securityReview],
-    permissions: { 'pull-requests': 'write', issues: 'write', 'id-token': 'write' },
-  },
-  riskGate: {
-    name: 'the risk gate',
-    events: ['pull_request', ...LAYER_EVENTS.riskGate],
-    permissions: { 'pull-requests': 'write', issues: 'write' },
-  },
+  claude: { name: '@claude', events: LAYER_EVENTS.claude },
+  review: { name: 'the code review', events: ['pull_request', ...LAYER_EVENTS.review] },
+  securityReview: { name: 'the security review', events: ['pull_request', ...LAYER_EVENTS.securityReview] },
+  riskGate: { name: 'the risk gate', events: ['pull_request', ...LAYER_EVENTS.riskGate] },
+};
+
+// What package.yml's jobs ask for: GitHub checks them when the run starts, even those of a layer that is off
+const PIPELINE_PERMISSIONS = {
+  contents: 'write',
+  'pull-requests': 'write',
+  issues: 'write',
+  actions: 'read',
+  'id-token': 'write',
 };
 
 /**
- * The events and permissions the layers that are on need and the workflow file lacks, as an error each, and a warning
- * when what waits for a draft to be marked ready (the code review, the tests with drafts: false) lacks ready_for_review.
+ * The permissions package.yml needs and the events the layers that are on need, when the workflow file lacks them, as
+ * an error each, and a warning when what waits for a draft to be marked ready (the code review, the tests with drafts:
+ * false) lacks ready_for_review.
  */
 function layerNeedItems(report, state) {
   if (!state.workflow) return;
+  // The pipeline job's own permissions, else the workflow's
+  const granted = jobPermissions(state.workflow, 'pipeline') ?? grantedPermissions(state.workflow);
+  const lacking = Object.entries(PIPELINE_PERMISSIONS)
+    .filter(([scope, level]) => !grants(granted, scope, level))
+    .map(([scope, level]) => `${scope}: ${level}`);
+  if (lacking.length)
+    report.error(
+      `The workflow file lacks ${lacking.join(', ')}, which the jobs of package.yml ask for, so no run starts`,
+      SETUP,
+    );
   const events = triggerEvents(state.workflow);
-  // The claude job's own permissions, else the workflow's
-  const granted = jobPermissions(state.workflow, CLAUDE_JOB) ?? grantedPermissions(state.workflow);
   for (const [answer, needs] of Object.entries(LAYER_NEEDS)) {
-    if (state.current?.[answer] !== true) continue;
-    const missing = [
-      ...(events ? needs.events.filter((event) => !events.includes(event)).map((event) => `the ${event} event`) : []),
-      ...Object.entries(needs.permissions)
-        .filter(([scope, level]) => !grants(granted, scope, level))
-        .map(([scope, level]) => `${scope}: ${level}`),
-    ];
+    if (state.current?.[answer] !== true || !events) continue;
+    const missing = needs.events.filter((event) => !events.includes(event));
     if (missing.length)
       report.error(
-        `The workflow file turns on ${needs.name} but lacks ${missing.join(', ')}, so its jobs do not run or fail`,
+        `The workflow file turns on ${needs.name} but lacks ${missing.map((event) => `the ${event} event`).join(', ')}, so its jobs do not run`,
         SETUP,
       );
   }
@@ -315,7 +308,7 @@ async function setupWarnings(answers, ctx) {
   const { workflow, defaultBranch } = ctx.state;
   const warnings = await workflowWarnings(
     ctx.state,
-    await packageTemplate(defaultBranch, layersOn({ ...ctx.state.current, ...answers })),
+    await packageTemplate(defaultBranch, { ...ctx.state.current, ...answers }),
     await renderPackageWorkflow(workflow ?? '', defaultBranch, answers),
   );
   // The databases of the tests: what setup keeps or drops from the file, and a flag no question of this stack reads

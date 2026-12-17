@@ -35,7 +35,7 @@ test('prints the help and exits with 0', async () => {
   expect(await main(['help'])).toBe(0);
   expect(await main(['check', '--help'])).toBe(0);
   expect(console.log).toHaveBeenCalledWith(
-    expect.stringContaining('Usage: npx --allow-git=root github:datalogix/workflows#v2'),
+    expect.stringContaining('Usage: npx --allow-git=root github:datalogix/workflows#v3'),
   );
 });
 

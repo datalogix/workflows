@@ -221,7 +221,7 @@ jobs:
 
     steps:
       - name: Classify risk and check approvals
-        uses: datalogix/workflows/.github/actions/risk-gate@v2
+        uses: datalogix/workflows/.github/actions/risk-gate@v3
         with:
           pull-request: ${{ github.event.pull_request.number }}
           high-risk-paths: ${{ inputs.high-risk-paths || (inputs.kind == 'package' && (inputs.stack == 'js' && env.JS_PACKAGE_HIGH_RISK_PATHS || inputs.stack == 'php' && env.PHP_PACKAGE_HIGH_RISK_PATHS || env.LARAVEL_PACKAGE_HIGH_RISK_PATHS) || (inputs.stack == 'js' && env.JS_HIGH_RISK_PATHS || inputs.stack == 'php' && env.PHP_HIGH_RISK_PATHS || env.LARAVEL_HIGH_RISK_PATHS)) }}

@@ -342,7 +342,7 @@ jobs:
           coverage: ${{ steps.coverage.outputs.enabled && inputs.coverage-driver || 'none' }}
 
       - name: Cache dependencies
-        uses: datalogix/workflows/.github/actions/composer-cache@v2
+        uses: datalogix/workflows/.github/actions/composer-cache@v3
         with:
           key: composer-${{ matrix.os }}-php-${{ matrix.php }}-laravel-${{ matrix.laravel }}-${{ matrix.stability }}
 
@@ -404,7 +404,7 @@ jobs:
 
       - name: Minimum coverage
         if: steps.coverage.outputs.enabled && inputs.min-coverage != 0
-        uses: datalogix/workflows/.github/actions/coverage@v2
+        uses: datalogix/workflows/.github/actions/coverage@v3
         with:
           min-coverage: ${{ inputs.min-coverage }}
           since: ${{ runner.temp }}/tests-started
@@ -499,7 +499,7 @@ jobs:
 
       - name: Cache dependencies
         if: steps.lint.outputs.enabled
-        uses: datalogix/workflows/.github/actions/composer-cache@v2
+        uses: datalogix/workflows/.github/actions/composer-cache@v3
         with:
           key: composer-lint-${{ runner.os }}
 
@@ -514,7 +514,7 @@ jobs:
       - name: Setup JavaScript
         id: js
         if: steps.lint.outputs.blade
-        uses: datalogix/workflows/.github/actions/setup-js@v2
+        uses: datalogix/workflows/.github/actions/setup-js@v3
 
       # On a pull request only the files it changes, so existing style issues do not block it, and in the merge queue
       # only those of the group, so they do not block the queue; every file on other events. Blade views too when the
@@ -713,7 +713,7 @@ jobs:
       - name: Detect JS style tools
         id: style
         if: hashFiles('package.json') != ''
-        uses: datalogix/workflows/.github/actions/js-lint@v2
+        uses: datalogix/workflows/.github/actions/js-lint@v3
         with:
           eslint: ${{ inputs.eslint }}
           prettier: ${{ inputs.prettier }}
@@ -741,7 +741,7 @@ jobs:
 
       - name: Cache dependencies
         if: steps.php.outputs.php
-        uses: datalogix/workflows/.github/actions/composer-cache@v2
+        uses: datalogix/workflows/.github/actions/composer-cache@v3
         with:
           key: composer-js-${{ runner.os }}
 
@@ -756,7 +756,7 @@ jobs:
       - name: Setup JavaScript
         id: setup
         if: steps.js.outputs.enabled || steps.style.outputs.tools
-        uses: datalogix/workflows/.github/actions/setup-js@v2
+        uses: datalogix/workflows/.github/actions/setup-js@v3
 
       # The typecheck and lint scripts must check, not fix: the step after them fails when they changed a tracked file
       - name: Snapshot the working tree
@@ -793,7 +793,7 @@ jobs:
       # the merge queue group changes, on every tracked file on other events
       - name: JS style
         if: ${{ !cancelled() && steps.setup.outcome == 'success' && steps.style.outputs.tools }}
-        uses: datalogix/workflows/.github/actions/js-lint@v2
+        uses: datalogix/workflows/.github/actions/js-lint@v3
         with:
           eslint: ${{ inputs.eslint }}
           prettier: ${{ inputs.prettier }}
@@ -915,7 +915,7 @@ jobs:
           coverage: none
 
       - name: Cache dependencies
-        uses: datalogix/workflows/.github/actions/composer-cache@v2
+        uses: datalogix/workflows/.github/actions/composer-cache@v3
         with:
           key: composer-variant-${{ runner.os }}-php-${{ steps.variant.outputs.php }}-laravel-${{ steps.variant.outputs.laravel }}-${{ steps.variant.outputs.stability }}-${{ matrix.variant.name }}
 
@@ -1043,7 +1043,7 @@ jobs:
 
       - name: Cache dependencies
         if: steps.browser.outputs.enabled
-        uses: datalogix/workflows/.github/actions/composer-cache@v2
+        uses: datalogix/workflows/.github/actions/composer-cache@v3
         with:
           key: composer-browser-${{ runner.os }}-php-${{ steps.browser.outputs.php }}-laravel-${{ steps.browser.outputs.laravel }}
 
@@ -1060,7 +1060,7 @@ jobs:
 
       - name: Setup JavaScript
         if: steps.browser.outputs.enabled && hashFiles('package.json') != ''
-        uses: datalogix/workflows/.github/actions/setup-js@v2
+        uses: datalogix/workflows/.github/actions/setup-js@v3
 
       # Chromium only, Pest's default browser: the others add minutes to every run, and a suite that runs on them
       # installs them in its test:browser script

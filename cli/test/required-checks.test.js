@@ -47,8 +47,6 @@ test.each(Object.entries(PROJECT_CHECKS))('the project check %s runs from exampl
   expect(await runs('examples/project.yml', check.split(' / '))).toBe(true);
 });
 
-test.each(Object.entries(PACKAGE_CHECKS))('the package check %s runs from a package example', async (_, check) => {
-  const examples = ['examples/package.yml', 'examples/package-claude.yml', 'examples/package-release.yml'];
-  const results = await Promise.all(examples.map((file) => runs(file, check.split(' / '))));
-  expect(results).toContain(true);
+test.each(Object.entries(PACKAGE_CHECKS))('the package check %s runs from examples/package.yml', async (_, check) => {
+  expect(await runs('examples/package.yml', check.split(' / '))).toBe(true);
 });

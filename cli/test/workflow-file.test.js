@@ -15,6 +15,7 @@ import {
   scalar,
   refStatus,
   usesRef,
+  withoutEvents,
 } from '../lib/workflow-file.js';
 
 /** Whether setup would replace lines of a project's workflow file, against the project template. */
@@ -53,11 +54,23 @@ test('omits the with block when every input keeps its default', async () => {
   expect(await changesOutside(content.replace('secrets: inherit', 'secrets: {}'))).toBe(true);
 });
 
-test('writes the package example as it is, with its commented list of optional inputs', async () => {
+test('writes the package example with the events of the layers that are on, and its commented list of optional inputs', async () => {
   const example = await readFile(new URL('../../examples/package.yml', import.meta.url), 'utf8');
-  expect(await renderPackageWorkflow('', 'main')).toBe(`${example.trimEnd()}\n`);
-  expect(await renderPackageWorkflow(example, 'main')).toBe(example);
-  expect(hasChangesOutsideInputs(example, await packageTemplate('main'))).toBe(false);
+  const layers = { claude: true, review: true, securityReview: true, riskGate: true };
+  // With every layer on, its events and permissions are the example's
+  const all = await renderPackageWorkflow('', 'main', layers);
+  expect(all.slice(0, all.indexOf('jobs:'))).toBe(example.slice(0, example.indexOf('jobs:')));
+  // Without a layer on, the events only the layers use are left out
+  const minimal = withoutEvents(example, [
+    'issues',
+    'issue_comment',
+    'pull_request_review_comment',
+    'pull_request_review',
+  ]);
+  expect(await renderPackageWorkflow('', 'main')).toBe(`${minimal.trimEnd()}\n`);
+  expect(await renderPackageWorkflow(example, 'main')).toBe(`${minimal.trimEnd()}\n`);
+  expect(hasChangesOutsideInputs(minimal, await packageTemplate('main'))).toBe(false);
+  expect(hasChangesOutsideInputs(example, await packageTemplate('main', layers))).toBe(false);
   expect(hasInputComments(example)).toBe(false);
 });
 
@@ -280,7 +293,7 @@ test('reads a workflow file with CRLF line ends, also in the template comparison
 
   const content = (await renderProjectWorkflow({ deploy: 'none' })).replace(/\n/g, '\r\n');
   expect(await changesOutside(content)).toBe(false);
-  expect(usesRef(content, PROJECT_REF)).toBe('v2');
+  expect(usesRef(content, PROJECT_REF)).toBe('v3');
   // A lone CR (old Mac line ends) is a line end too
   expect(lf('on:\r  push:\r\n')).toBe('on:\n  push:\n');
 });
@@ -310,26 +323,26 @@ test('reads comments in the push filter, and tells no push trigger from one with
 });
 
 test('reads the version of a reusable workflow from its uses key only', () => {
-  const ref = 'datalogix/workflows/.github/workflows/project.yml@v2';
+  const ref = 'datalogix/workflows/.github/workflows/project.yml@v3';
   const file = `    # uses: ${ref}\n    uses: "datalogix/workflows/.github/workflows/project.yml@v1"\n`;
   expect(usesRef(file, ref)).toBe('v1');
-  expect(usesRef('    # uses: datalogix/workflows/.github/workflows/project.yml@v2\n', ref)).toBe(null);
+  expect(usesRef('    # uses: datalogix/workflows/.github/workflows/project.yml@v3\n', ref)).toBe(null);
   // A step written as a list item
-  expect(usesRef(`      - uses: ${ref}\n`, ref)).toBe('v2');
+  expect(usesRef(`      - uses: ${ref}\n`, ref)).toBe('v3');
 });
 
 test('tells a release of the major from another major and from a branch or a commit', () => {
-  const ref = 'datalogix/workflows/.github/workflows/project.yml@v2';
+  const ref = 'datalogix/workflows/.github/workflows/project.yml@v3';
   const at = (version) => refStatus(`    uses: datalogix/workflows/.github/workflows/project.yml@${version}\n`, ref);
-  expect(at('v2')).toStrictEqual({ status: 'release', version: 'v2' });
-  expect(at('v2.10.3')).toStrictEqual({ status: 'release', version: 'v2.10.3' });
+  expect(at('v3')).toStrictEqual({ status: 'release', version: 'v3' });
+  expect(at('v3.10.3')).toStrictEqual({ status: 'release', version: 'v3.10.3' });
   expect(at('v1')).toStrictEqual({ status: 'other-major', version: 'v1' });
-  expect(at('v3')).toStrictEqual({ status: 'other-major', version: 'v3' });
+  expect(at('v2')).toStrictEqual({ status: 'other-major', version: 'v2' });
   expect(at('v1.2.0')).toStrictEqual({ status: 'other-major', version: 'v1.2.0' });
   expect(at('main')).toStrictEqual({ status: 'other-ref', version: 'main' });
   expect(at('feat/gate')).toStrictEqual({ status: 'other-ref', version: 'feat/gate' });
   expect(at('c771104')).toStrictEqual({ status: 'other-ref', version: 'c771104' });
-  expect(at('v2.1')).toStrictEqual({ status: 'other-ref', version: 'v2.1' });
+  expect(at('v3.1')).toStrictEqual({ status: 'other-ref', version: 'v3.1' });
   expect(refStatus(null, ref)).toStrictEqual({ status: 'missing', version: null });
   expect(refStatus('on: push\n', ref)).toStrictEqual({ status: 'missing', version: null });
 });
@@ -396,6 +409,7 @@ test('reads only what a package workflow file can say', () => {
     securityApprovalOn: 'none',
     fixSecurityOn: 'high',
     updateStacked: false,
+    release: false,
     language: 'pt-BR',
     extraInstructions: undefined,
     apiCheck: false,

@@ -28,7 +28,7 @@ jobs:
       issues: write
       actions: read
       id-token: write
-    uses: datalogix/workflows/.github/workflows/claude.yml@v2
+    uses: datalogix/workflows/.github/workflows/claude.yml@v3
     # CLAUDE_CODE_OAUTH_TOKEN
     secrets: inherit
     with:
@@ -51,7 +51,7 @@ jobs:
       pull-requests: read
       issues: write
       id-token: write
-    uses: datalogix/workflows/.github/workflows/claude-review.yml@v2
+    uses: datalogix/workflows/.github/workflows/claude-review.yml@v3
     # CLAUDE_CODE_OAUTH_TOKEN
     secrets: inherit
     with:

@@ -86,14 +86,6 @@ export function hasJob(content, name) {
   return jobStart(lf(content).split('\n'), name) !== -1;
 }
 
-/** The text of a job (its line and everything indented below it), without the blank lines after it, or null. */
-export function jobText(content, name) {
-  const lines = lf(content).split('\n');
-  const start = jobStart(lines, name);
-  if (start === -1) return null;
-  return lines.slice(start, jobEnd(lines, name)).join('\n').trimEnd();
-}
-
 /** The content without a job, and without the blank lines it leaves. */
 export function withoutJob(content, name) {
   const lines = lf(content).split('\n');
@@ -103,12 +95,6 @@ export function withoutJob(content, name) {
     .join('\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
-}
-
-/** The lines of a template up to the end of its pipeline job: the base setup writes the pipeline's inputs after. */
-export function upToPipeline(content) {
-  const lines = lf(content).split('\n');
-  return lines.slice(0, pipelineEnd(lines)).join('\n').trimEnd();
 }
 
 /** What the file has after the pipeline job (another job, say), without the blank lines around it. */
@@ -216,10 +202,13 @@ export function withoutEvents(content, events) {
   const lines = lf(content).split('\n');
   const on = lines.findIndex((line) => /^(?:on|'on'|"on"):[ \t]*$/.test(line));
   if (on === -1) return content;
+  // The on: block ends at the next top-level key (permissions:, jobs:)
+  const next = lines.findIndex((line, index) => index > on && /^[^\s#]/.test(line));
+  const end = next === -1 ? lines.length : next;
   const kept = [];
   let dropping = false;
   for (const [index, line] of lines.entries()) {
-    const event = index > on ? /^ {2}([\w-]+):/.exec(line) : null;
+    const event = index > on && index < end ? /^ {2}([\w-]+):/.exec(line) : null;
     if (event) dropping = events.includes(event[1]);
     else if (dropping && !/^ {4}/.test(line)) dropping = false;
     if (!dropping) kept.push(line);

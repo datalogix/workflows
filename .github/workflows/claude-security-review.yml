@@ -105,7 +105,7 @@ jobs:
 
       - name: Locate the Datalogix plugins
         id: plugins
-        uses: datalogix/workflows/.github/actions/plugins@v2
+        uses: datalogix/workflows/.github/actions/plugins@v3
         with:
           stack: ${{ inputs.stack }}
           plugins: ${{ inputs.plugins }}
@@ -114,13 +114,13 @@ jobs:
       # branch's copy): Publish findings says so, and the check fails, so changing the workflow never skips the review
       - name: Check the workflow file
         id: workflow
-        uses: datalogix/workflows/.github/actions/workflow-file@v2
+        uses: datalogix/workflows/.github/actions/workflow-file@v3
 
       # Validates fail-on, then skips the review of a pull request that changes the workflow file or only documentation,
       # or whose changes are the same as in the last passing review (see check.sh)
       - name: Check the pull request
         id: check
-        uses: datalogix/workflows/.github/actions/security-review@v2
+        uses: datalogix/workflows/.github/actions/security-review@v3
         with:
           step: check
           fail-on: ${{ inputs.fail-on }}
@@ -157,7 +157,7 @@ jobs:
 
       - name: Show Claude's error
         if: failure() && steps.claude.outcome == 'failure'
-        uses: datalogix/workflows/.github/actions/claude-error@v2
+        uses: datalogix/workflows/.github/actions/claude-error@v3
         with:
           execution-file: ${{ steps.claude.outputs.execution_file }}
 
@@ -166,7 +166,7 @@ jobs:
       - name: Publish findings
         id: findings
         if: ${{ !cancelled() && steps.check.outputs.levels != '' }}
-        uses: datalogix/workflows/.github/actions/security-review@v2
+        uses: datalogix/workflows/.github/actions/security-review@v3
         with:
           step: publish
           fail-on: ${{ inputs.fail-on }}

@@ -169,24 +169,24 @@ test('stops on a package still on another version of the workflow, pointing at s
   const root = await packageFolder(t);
   const v1 = await folder(
     t,
-    { [WORKFLOW_PATH]: (await renderPackageWorkflow('', 'main')).replace('package.yml@v2', 'package.yml@v1') },
+    { [WORKFLOW_PATH]: (await renderPackageWorkflow('', 'main')).replace('package.yml@v3', 'package.yml@v1') },
     'protect-',
   );
   const github = protectGitHub({ latest: { number: 3, names: [PACKAGE_CHECK] } });
   expect(await run(v1, github, { flags: { yes: true, solo: true } })).toBe(1);
   expect(github.calls).toStrictEqual([]);
   expect(clack.log.error).toHaveBeenCalledWith(
-    `${WORKFLOW_PATH} does not call datalogix/workflows/.github/workflows/package.yml@v2, so its checks never run`,
+    `${WORKFLOW_PATH} does not call datalogix/workflows/.github/workflows/package.yml@v3, so its checks never run`,
   );
-  // On v2 it protects
+  // On v3 it protects
   expect(await run(root, github, { flags: { yes: true, solo: true } })).toBe(0);
   expect(requiredChecks(written(github))).toStrictEqual([PACKAGE_CHECK]);
 });
 
 test('stops on another major of the workflow, even its tags, and with --yes', async (t) => {
-  for (const version of ['v1', 'v3', 'v1.2.0']) {
+  for (const version of ['v1', 'v2', 'v2.21.0']) {
     const root = await project(t, { deploy: 'none', solo: true, incidents: true }, (content) =>
-      content.replace('project.yml@v2', `project.yml@${version}`),
+      content.replace('project.yml@v3', `project.yml@${version}`),
     );
     const github = protectGitHub();
     expect(await run(root, github)).toBe(1);
@@ -198,7 +198,7 @@ test('stops on another major of the workflow, even its tags, and with --yes', as
 test('protects a workflow file on a tag of its major', async (t) => {
   const github = protectGitHub();
   const root = await project(t, { deploy: 'none', solo: true, incidents: true }, (content) =>
-    content.replace('project.yml@v2', 'project.yml@v2.4.1'),
+    content.replace('project.yml@v3', 'project.yml@v3.4.1'),
   );
   expect(await run(root, github, { flags: {} })).toBe(0);
   expect(requiredChecks(written(github))).toStrictEqual(ALL);
@@ -208,10 +208,10 @@ test('protects a workflow file on a tag of its major', async (t) => {
 
 test('warns about a workflow file on a branch or a commit, and asks before protecting', async (t) => {
   const root = await project(t, { deploy: 'none', solo: true, incidents: true }, (content) =>
-    content.replace('project.yml@v2', 'project.yml@fix-gate'),
+    content.replace('project.yml@v3', 'project.yml@fix-gate'),
   );
   const warning = expect.stringMatching(
-    /^\.github\/workflows\/datalogix\.yml calls datalogix\/workflows\/\.github\/workflows\/project\.yml@fix-gate, not a release of v2\./,
+    /^\.github\/workflows\/datalogix\.yml calls datalogix\/workflows\/\.github\/workflows\/project\.yml@fix-gate, not a release of v3\./,
   );
   clack.confirm.mockResolvedValueOnce(false);
   const declined = protectGitHub();

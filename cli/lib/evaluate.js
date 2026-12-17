@@ -3,9 +3,9 @@ import { requiresCodeOwners, RULESET_NAME, rulesetDrift } from './ruleset.js';
 import { refStatus, refVersion, unversioned, WORKFLOW_PATH } from './workflow-file.js';
 
 // What check suggests running to fix an item
-export const SETUP = 'npx --allow-git=root github:datalogix/workflows#v2 setup';
-export const PROTECT = 'npx --allow-git=root github:datalogix/workflows#v2 protect';
-export const ORG = 'npx --allow-git=root github:datalogix/workflows#v2 org';
+export const SETUP = 'npx --allow-git=root github:datalogix/workflows#v3 setup';
+export const PROTECT = 'npx --allow-git=root github:datalogix/workflows#v3 protect';
+export const ORG = 'npx --allow-git=root github:datalogix/workflows#v3 org';
 
 // Where to install the Claude GitHub App, for what org, setup and check tell
 export const CLAUDE_INSTALL = 'https://github.com/apps/claude/installations/new';
@@ -36,7 +36,7 @@ export function workflowItems(report, state, { ref, kind, fix }) {
     return false;
   }
   if (status === 'other-major') {
-    // A major release (e.g. @v2 to @v3) needs the file updated
+    // A major release (e.g. @v3 to @v4) needs the file updated
     report.error(`${WORKFLOW_PATH} calls ${unversioned(ref)}${version}: change it to ${ref}`, fix);
     return false;
   }

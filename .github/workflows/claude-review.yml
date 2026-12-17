@@ -85,7 +85,7 @@ jobs:
 
       - name: Locate the Datalogix plugins
         id: plugins
-        uses: datalogix/workflows/.github/actions/plugins@v2
+        uses: datalogix/workflows/.github/actions/plugins@v3
         with:
           stack: ${{ inputs.stack }}
           plugins: ${{ inputs.plugins }}
@@ -94,7 +94,7 @@ jobs:
       # comment), and the security review's comment explains it on the pull request
       - name: Check the workflow file
         id: workflow
-        uses: datalogix/workflows/.github/actions/workflow-file@v2
+        uses: datalogix/workflows/.github/actions/workflow-file@v3
 
       # Empty uses the marketplace's latest version; a ref fetches that version into a local marketplace
       - name: Locate the code-review plugin
@@ -140,7 +140,7 @@ jobs:
 
       - name: Show Claude's error
         if: failure() && steps.claude.outcome == 'failure'
-        uses: datalogix/workflows/.github/actions/claude-error@v2
+        uses: datalogix/workflows/.github/actions/claude-error@v3
         with:
           execution-file: ${{ steps.claude.outputs.execution_file }}
 
@@ -161,7 +161,7 @@ jobs:
     steps:
       - name: Datalogix language
         id: language
-        uses: datalogix/workflows/.github/actions/language@v2
+        uses: datalogix/workflows/.github/actions/language@v3
         with:
           language: ${{ inputs.language }}
 

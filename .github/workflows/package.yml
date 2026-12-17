@@ -303,7 +303,7 @@ jobs:
     if: contains(fromJSON('["laravel", "php"]'), inputs.stack) && inputs.tests && contains(fromJSON('["push", "pull_request", "merge_group", "schedule", "workflow_dispatch"]'), github.event_name) && (inputs.drafts || !github.event.pull_request.draft)
     permissions:
       contents: read
-    uses: datalogix/workflows/.github/workflows/laravel-package-tests.yml@v2
+    uses: datalogix/workflows/.github/workflows/laravel-package-tests.yml@v3
     secrets:
       CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
     with:
@@ -342,7 +342,7 @@ jobs:
     if: inputs.stack == 'js' && inputs.tests && contains(fromJSON('["push", "pull_request", "merge_group", "schedule", "workflow_dispatch"]'), github.event_name) && (inputs.drafts || !github.event.pull_request.draft)
     permissions:
       contents: read
-    uses: datalogix/workflows/.github/workflows/node-package-tests.yml@v2
+    uses: datalogix/workflows/.github/workflows/node-package-tests.yml@v3
     with:
       os: ${{ inputs.os }}
       node: ${{ inputs.node }}
@@ -370,7 +370,7 @@ jobs:
       issues: write
       actions: read
       id-token: write
-    uses: datalogix/workflows/.github/workflows/claude.yml@v2
+    uses: datalogix/workflows/.github/workflows/claude.yml@v3
     secrets: inherit
     with:
       stack: ${{ inputs.stack == 'js' && 'js' || inputs.stack == 'php' && 'php' || 'laravel' }}
@@ -388,7 +388,7 @@ jobs:
       pull-requests: read
       issues: write
       id-token: write
-    uses: datalogix/workflows/.github/workflows/claude-review.yml@v2
+    uses: datalogix/workflows/.github/workflows/claude-review.yml@v3
     secrets: inherit
     with:
       stack: ${{ inputs.stack == 'js' && 'js' || inputs.stack == 'php' && 'php' || 'laravel' }}
@@ -406,7 +406,7 @@ jobs:
       pull-requests: write
       issues: write
       id-token: write
-    uses: datalogix/workflows/.github/workflows/claude-security-review.yml@v2
+    uses: datalogix/workflows/.github/workflows/claude-security-review.yml@v3
     secrets: inherit
     with:
       stack: ${{ inputs.stack == 'js' && 'js' || inputs.stack == 'php' && 'php' || 'laravel' }}
@@ -429,7 +429,7 @@ jobs:
       contents: read
       pull-requests: write
       issues: write
-    uses: datalogix/workflows/.github/workflows/risk-gate.yml@v2
+    uses: datalogix/workflows/.github/workflows/risk-gate.yml@v3
     with:
       stack: ${{ inputs.stack == 'js' && 'js' || inputs.stack == 'php' && 'php' || 'laravel' }}
       kind: package
@@ -446,7 +446,7 @@ jobs:
     if: contains(fromJSON('["laravel", "php", "js"]'), inputs.stack) && inputs.update-stacked && github.event_name == 'pull_request' && github.event.action == 'synchronize'
     permissions:
       contents: read
-    uses: datalogix/workflows/.github/workflows/update-stacked.yml@v2
+    uses: datalogix/workflows/.github/workflows/update-stacked.yml@v3
     secrets: inherit
     with:
       language: ${{ inputs.language }}
@@ -462,7 +462,7 @@ jobs:
       issues: write
       actions: read
       id-token: write
-    uses: datalogix/workflows/.github/workflows/claude-fix-ci.yml@v2
+    uses: datalogix/workflows/.github/workflows/claude-fix-ci.yml@v3
     secrets: inherit
     with:
       stack: ${{ inputs.stack == 'js' && 'js' || inputs.stack == 'php' && 'php' || 'laravel' }}
@@ -479,7 +479,7 @@ jobs:
       pull-requests: write
       issues: write
       id-token: write
-    uses: datalogix/workflows/.github/workflows/claude-fix-security.yml@v2
+    uses: datalogix/workflows/.github/workflows/claude-fix-security.yml@v3
     secrets: inherit
     with:
       stack: ${{ inputs.stack == 'js' && 'js' || inputs.stack == 'php' && 'php' || 'laravel' }}
@@ -500,7 +500,7 @@ jobs:
       pull-requests: write
       # js: npm's trusted publishing and provenance
       id-token: write
-    uses: datalogix/workflows/.github/workflows/package-release.yml@v2
+    uses: datalogix/workflows/.github/workflows/package-release.yml@v3
     secrets: inherit
     with:
       stack: ${{ inputs.stack == 'js' && 'js' || inputs.stack == 'php' && 'php' || 'laravel' }}

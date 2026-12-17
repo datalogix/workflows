@@ -222,7 +222,7 @@ describe('setup steps', () => {
     const answers = { repository: 'datalogix/app', deploy: 'none', incidents: true };
     const steps = nextSteps(answers, { relay: unconfigured, results: [], state: APP_STATE });
     expect(steps).toContainEqual(expect.stringContaining('monitoring relay of datalogix is not set up'));
-    expect(steps).toContainEqual(expect.stringContaining('#v2 org'));
+    expect(steps).toContainEqual(expect.stringContaining('#v3 org'));
     expect(steps).not.toContainEqual(expect.stringContaining('/nightwatch/'));
   });
 
@@ -887,7 +887,7 @@ describe('setup tasks', () => {
     expect(forge).toContain('git checkout --quiet --detach "$FORGE_VAR_COMMIT"');
     expect(forge).toContain('git checkout --quiet --force --detach "${FORGE_VAR_COMMIT:-origin/$FORGE_SITE_BRANCH}"');
     expect(steps).toContainEqual(expect.stringContaining('https://relay.test/nightwatch/datalogix/app'));
-    expect(steps.at(-1)).toContain('npx --allow-git=root github:datalogix/workflows#v2 protect');
+    expect(steps.at(-1)).toContain('npx --allow-git=root github:datalogix/workflows#v3 protect');
   });
 
   test('changes nothing when everything is already set', async (t) => {
@@ -1508,7 +1508,7 @@ describe('setup tasks', () => {
     const steps = nextSteps(answers, { relay, results: [], state });
     expect(steps).not.toContainEqual(expect.stringContaining('release GitHub App'));
     expect(steps.at(-1)).toContain('Private repository on GitHub Free');
-    expect(steps).not.toContainEqual(expect.stringContaining('workflows#v2 protect'));
+    expect(steps).not.toContainEqual(expect.stringContaining('workflows#v3 protect'));
   });
 
   test('explains how to allow GitHub Actions pull requests when the repository setting cannot be changed', async () => {
@@ -1965,7 +1965,7 @@ describe('next steps', () => {
     const answers = { ...branchAnswers, branches: false, securityReview: true, riskGate: true };
     const protect = (state, extra = {}) =>
       nextSteps({ ...answers, ...extra }, { relay, results: [], state }).filter((step) =>
-        step.includes('workflows#v2 protect'),
+        step.includes('workflows#v3 protect'),
       );
 
     expect(protect(APP_STATE)).toStrictEqual([
@@ -1984,7 +1984,7 @@ describe('next steps', () => {
 
   test('tells to protect both branches when the project has two', () => {
     const protect = nextSteps(branchAnswers, { relay, results: [], state: APP_STATE }).find((step) =>
-      step.includes('workflows#v2 protect'),
+      step.includes('workflows#v3 protect'),
     );
     expect(protect).toMatch(/^After the first pull request shows its checks, protect the branches:/);
   });
@@ -2020,7 +2020,7 @@ describe('setup command', () => {
     const github = setupGitHub({ workflowPermissions: async () => (read.push('workflowPermissions'), null) });
     expect(await setup(ctx(github))).toBe(0);
     expect(read).toStrictEqual(['workflowPermissions']);
-    expect(await readFile(join(root, '.github/workflows/datalogix.yml'), 'utf8')).toContain('project.yml@v2');
+    expect(await readFile(join(root, '.github/workflows/datalogix.yml'), 'utf8')).toContain('project.yml@v3');
 
     const failing = setupGitHub({
       createLabel: async () => {

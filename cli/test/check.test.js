@@ -124,10 +124,10 @@ test('reports a workflow file that does not call the project workflow', async ()
 test('tells to update a workflow file still on an older major', async () => {
   const items = await run(
     await stateFor({ deploy: 'none', incidents: false }, {}, (content) =>
-      content.replace('project.yml@v2', 'project.yml@v1'),
+      content.replace('project.yml@v3', 'project.yml@v1'),
     ),
   );
-  const older = PROJECT_REF.replace('@v2', '@v1');
+  const older = PROJECT_REF.replace('@v3', '@v1');
   expect(titles(items, 'error')).toContain(`${WORKFLOW_PATH} calls ${older}: change it to ${PROJECT_REF}`);
 });
 
@@ -135,21 +135,21 @@ test('accepts a tag of the major, and warns about a workflow file on a branch or
   const on = async (version) =>
     run(
       await stateFor({ deploy: 'none', incidents: false }, {}, (content) =>
-        content.replace('project.yml@v2', `project.yml@${version}`),
+        content.replace('project.yml@v3', `project.yml@${version}`),
       ),
     );
-  const tagged = await on('v2.3.0');
+  const tagged = await on('v3.3.0');
   expect(titles(tagged, 'ok')).toContain(`${WORKFLOW_PATH} calls the project workflow`);
   expect(titles(tagged, 'warn')).not.toContainEqual(expect.stringContaining(WORKFLOW_PATH));
   for (const version of ['fix-gate', '0123abc']) {
     const items = await on(version);
-    const at = PROJECT_REF.replace('@v2', `@${version}`);
-    expect(titles(items, 'warn')).toContain(`${WORKFLOW_PATH} calls ${at}, not a release of v2`);
+    const at = PROJECT_REF.replace('@v3', `@${version}`);
+    expect(titles(items, 'warn')).toContain(`${WORKFLOW_PATH} calls ${at}, not a release of v3`);
     expect(titles(items, 'error')).not.toContainEqual(expect.stringContaining(WORKFLOW_PATH));
   }
-  for (const version of ['v3', 'v1.2.0']) {
+  for (const version of ['v2', 'v1.2.0']) {
     const items = await on(version);
-    const at = PROJECT_REF.replace('@v2', `@${version}`);
+    const at = PROJECT_REF.replace('@v3', `@${version}`);
     expect(titles(items, 'error')).toContain(`${WORKFLOW_PATH} calls ${at}: change it to ${PROJECT_REF}`);
   }
 });
@@ -528,7 +528,7 @@ test('reports a package ruleset that requires the checks of its tests turned off
   const workflow = `${PACKAGE_WORKFLOW}    with:\n      tests: false\n`;
   const items = await run(packageState({ workflow, ruleset: rulesetOf([PACKAGE_CHECK]) }));
   expect(titles(items, 'error')).toStrictEqual([
-    'The ruleset requires pipeline / tests / all-checks, but that layer is off: every pull request waits for it',
+    'The ruleset requires pipeline / tests / tests, but that layer is off: every pull request waits for it',
   ]);
 });
 

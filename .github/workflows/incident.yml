@@ -80,7 +80,7 @@ jobs:
       # it is data, never shell code or instructions
       - name: Sync the GitHub issue
         id: sync
-        uses: datalogix/workflows/.github/actions/incident@v2
+        uses: datalogix/workflows/.github/actions/incident@v3
         with:
           environments: ${{ inputs.environments }}
           types: ${{ inputs.types }}
@@ -90,7 +90,7 @@ jobs:
       - name: Locate the Datalogix plugins
         id: plugins
         if: steps.sync.outputs.analyze == 'true'
-        uses: datalogix/workflows/.github/actions/plugins@v2
+        uses: datalogix/workflows/.github/actions/plugins@v3
         with:
           stack: ${{ inputs.stack }}
           plugins: ${{ inputs.plugins }}
@@ -121,6 +121,6 @@ jobs:
 
       - name: Show Claude's error
         if: failure() && steps.claude.outcome == 'failure'
-        uses: datalogix/workflows/.github/actions/claude-error@v2
+        uses: datalogix/workflows/.github/actions/claude-error@v3
         with:
           execution-file: ${{ steps.claude.outputs.execution_file }}

@@ -48,7 +48,7 @@ The matrix installs what `composer.json` requires, so an optional integration (a
 ```yaml
 jobs:
   pipeline:
-    uses: datalogix/workflows/.github/workflows/package.yml@v2
+    uses: datalogix/workflows/.github/workflows/package.yml@v3
     secrets: inherit
     with:
       variants: '[{"name": "octane", "require": "laravel/octane"}, {"name": "no-livewire", "remove": "livewire/livewire"}]'
@@ -94,7 +94,7 @@ The matrix runs on SQLite, the package's own connection: nothing is set for it. 
 ```yaml
 jobs:
   pipeline:
-    uses: datalogix/workflows/.github/workflows/package.yml@v2
+    uses: datalogix/workflows/.github/workflows/package.yml@v3
     secrets: inherit
     with:
       database: '["sqlite", "mysql", "postgres"]'
@@ -128,7 +128,7 @@ All matrix inputs are JSON strings. For example, a package that only supports La
 ```yaml
 jobs:
   pipeline:
-    uses: datalogix/workflows/.github/workflows/package.yml@v2
+    uses: datalogix/workflows/.github/workflows/package.yml@v3
     secrets: inherit
     with:
       php: '["8.3", "8.4", "8.5", "8.6"]'

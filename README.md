@@ -13,7 +13,7 @@ Packages call a `package` workflow, the test matrix, and, when they turn them on
 
 ## Requirements
 
-- [Node.js](https://nodejs.org) 22.12 or newer. The commands run with `npx` straight from this repository at the `v2` tag; `--allow-git=root` lets npm 12 or newer install it from git (it refuses git packages by default) without allowing git for its dependencies.
+- [Node.js](https://nodejs.org) 22.12 or newer. The commands run with `npx` straight from this repository at the `v3` tag; `--allow-git=root` lets npm 12 or newer install it from git (it refuses git packages by default) without allowing git for its dependencies.
 - The [GitHub CLI](https://cli.github.com), logged in to github.com with `gh auth login`: every command acts as you, always on github.com (`GH_HOST` is ignored).
 - Only for monitoring problems as issues: a Cloudflare account, where `org` deploys the monitoring relay (it logs `wrangler` in for you), and macOS or Linux to deploy it and to store each project's webhook secret.
 
@@ -24,7 +24,7 @@ Packages call a `package` workflow, the test matrix, and, when they turn them on
    - Optional, as an organization admin and before the projects: run `org` for the shared issue forms and for monitoring problems as issues (setup reads the monitoring relay it deploys). Without it, everything else works.
 2. **For each project**, from its folder, run `setup`, then the others when the table says.
 
-All commands run as `npx --allow-git=root github:datalogix/workflows#v2 <command>`:
+All commands run as `npx --allow-git=root github:datalogix/workflows#v3 <command>`:
 
 | Command | When | What it changes |
 | --- | --- | --- |
@@ -39,7 +39,7 @@ A project set up before `org` ran misses only the relay: run `setup` again after
 
 The tests of packages require 100% coverage by default (`min-coverage`, read from the Clover report the tests write); apps show it in the job summary and fail only below a `min-coverage` they set: see [Minimum coverage](docs/coverage.md) to configure the report and the minimum.
 
-v1 stays at the `v1` tag and is no longer supported. To move a repository to v2, run `setup` and delete the workflow files that call `@v1`.
+v2 stays at the `v2` tag and gets only fixes; v1 is no longer supported. To move a repository to v3, run `setup` from it: it rewrites the workflow file (a package's claude and release jobs become inputs of its single pipeline job), then run `protect`, since the required checks of packages are renamed. A repository on v1 also deletes the workflow files that call `@v1`.
 
 ## How it works
 
@@ -56,7 +56,7 @@ issue ──► Claude plans / implements ──► pull request
                                      monitoring problem ──► issue + Claude's diagnosis ──► you: `claude` or `rollback`
 ```
 
-The project's workflow file only lists the events and permissions; everything else lives here and reaches every project when a release is published. Projects call the workflows pinned to the `v2` tag.
+The project's workflow file only lists the events and permissions; everything else lives here and reaches every project when a release is published. Projects call the workflows pinned to the `v3` tag.
 
 > This repository must stay **public**: public repositories (the packages) can only call reusable workflows stored in public repositories. No secrets live here; they come from the calling repository or organization.
 

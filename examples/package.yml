@@ -33,7 +33,7 @@ permissions:
 
 jobs:
   pipeline:
-    uses: datalogix/workflows/.github/workflows/package.yml@v2
+    uses: datalogix/workflows/.github/workflows/package.yml@v3
     # CODECOV_TOKEN (coverage), CLAUDE_CODE_OAUTH_TOKEN (Claude layers), RELEASE_APP_CLIENT_ID and
     # RELEASE_APP_PRIVATE_KEY (releases) and, for js, NPM_TOKEN when npm's trusted publishing is not set up
     secrets: inherit

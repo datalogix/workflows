@@ -104,7 +104,7 @@ jobs:
 
       - name: Read the team language
         id: language
-        uses: datalogix/workflows/.github/actions/language@v2
+        uses: datalogix/workflows/.github/actions/language@v3
         with:
           language: ${{ inputs.language }}
 
@@ -147,7 +147,7 @@ jobs:
       - name: Setup Laravel
         if: steps.check.outputs.skip != 'true' && contains(fromJSON('["laravel", "php"]'), inputs.stack)
         id: setup
-        uses: datalogix/workflows/.github/actions/setup-laravel@v2
+        uses: datalogix/workflows/.github/actions/setup-laravel@v3
         with:
           php-version: ${{ inputs.php-version }}
           node-version: ${{ inputs.node-version }}
@@ -156,14 +156,14 @@ jobs:
 
       - name: Setup JavaScript
         if: steps.check.outputs.skip != 'true' && inputs.stack == 'js'
-        uses: datalogix/workflows/.github/actions/setup-js@v2
+        uses: datalogix/workflows/.github/actions/setup-js@v3
         with:
           node-version: ${{ inputs.node-version }}
 
       - name: Locate the Datalogix plugins
         id: plugins
         if: steps.check.outputs.skip != 'true'
-        uses: datalogix/workflows/.github/actions/plugins@v2
+        uses: datalogix/workflows/.github/actions/plugins@v3
         with:
           stack: ${{ inputs.stack }}
           plugins: ${{ inputs.plugins }}
@@ -201,6 +201,6 @@ jobs:
 
       - name: Show Claude's error
         if: failure() && steps.claude.outcome == 'failure'
-        uses: datalogix/workflows/.github/actions/claude-error@v2
+        uses: datalogix/workflows/.github/actions/claude-error@v3
         with:
           execution-file: ${{ steps.claude.outputs.execution_file }}
