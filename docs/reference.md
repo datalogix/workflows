@@ -9,7 +9,7 @@ The workflow projects call ([`examples/project.yml`](../examples/project.yml)). 
 | Input                                                             | Default                        | Description                                                              |
 | ----------------------------------------------------------------- | ------------------------------ | ------------------------------------------------------------------------ |
 | `stack`                                                           | `laravel`                      | Stack of the project, `laravel`, [`php`](php/app.md) (Symfony and plain PHP apps) or [`js`](js/app.md) (Next, Nuxt, Vue and React built with Vite, JavaScript libraries; another one fails the run), which picks its tests, the environment prepared for Claude, the Claude plugins (`core@datalogix` and `ci@datalogix` with `laravel@datalogix`, `php@datalogix` or `js@datalogix`) and the default high-risk paths. Deploys: `forge` and `cloud` with `laravel`, `forge` with `php`, `vercel` and `netlify` with `js` |
-| `tests` / `claude` / `review` / `security-review` / `risk-gate` / `fix-ci` | `true`                | Turn each layer on or off; `tests`, `security-review` and `risk-gate` have required checks, so run `protect` again after changing them. `claude` is [`claude`](#claude) on issues and pull requests (`@claude`, the `claude` and `claude-plan` labels); `fix-ci` and `fix-security` only run with it |
+| `tests` / `claude` / `review` / `security-review` / `risk-gate` / `fix-ci` / `fix-security` | `true` (`risk-gate`: `false`) | Turn each layer on or off; `tests`, `security-review` and `risk-gate` have required checks, so run `protect` again after changing them. `claude` is [`claude`](#claude) on issues and pull requests (`@claude`, the `claude` and `claude-plan` labels); `fix-ci` and `fix-security` only run with it |
 | `php-version` / `node-version`                                    | detected                       | Override the environment versions                                        |
 | `pint` / `phpstan` / `rector`                                     | `true`                         | Run Pint (on the files changed by the pull request, or the merge queue group; on every file on pushes, scheduled and manual runs; Blade views included with `prettier-plugin-blade` in `package.json`), PHPStan and Rector (dry run, with `rector.php`) when they are installed; see [Lint and test suite](laravel/app-tests.md#lint-and-test-suite) |
 | `eslint` / `prettier` / `stylelint`                               | `true`                         | Run ESLint, Prettier (or the `format:check` script) and Stylelint (or `lint:css`) when the project installed them and no script runs them; `false` turns one off. See [ESLint, Prettier and Stylelint](lint.md#eslint-prettier-and-stylelint) |
@@ -28,12 +28,13 @@ The workflow projects call ([`examples/project.yml`](../examples/project.yml)). 
 | `update-stacked`                                                  | `false`                        | On a push to a pull request, merge its branch into the open pull requests based on it, and comment on one that conflicts; needs the release GitHub App (see [`update-stacked`](#update-stacked)) |
 | `model` / `plan-model` / `fix-ci-model`                           | `opus` / `best` / `sonnet`     | Models for replies, implementation, reviews and incident analysis / plans / CI fixes |
 | `extra-instructions`                                              | empty                          | Extra instructions given to every Claude workflow (no double quotes: `check` reports one); prefer `CLAUDE.md` |
+| `allowed-bots`                                                    | empty                          | Bots that may start Claude (label, assignment, `@claude`), comma-separated logins, e.g. `my-app[bot]` (a GitHub App that opens issues and labels them `claude`); a bot is not a collaborator, so without it its runs are skipped. `*` allows every bot and is not recommended |
 | `code-review-ref`                                                 | empty                          | Commit, tag or branch of `anthropics/claude-code` that the review installs the `code-review` plugin from; empty uses the latest (see [`claude-review`](#claude-review)) |
 | `review-max-turns`                                                | `80`                           | Maximum turns of Claude's review; a review that reaches it fails and says so on the pull request (see [`claude-review`](#claude-review)) |
-| `language`                                                        | `pt-BR`                        | Language of what is written for the team (issues, pull requests, comments, commits; no double quotes: `check` reports one): Claude writes in any language; the fixed texts of issues, comments, pull requests and labels exist in `pt-BR` and `en` (any value starting with `en`), other languages get `pt-BR` |
+| `language`                                                        | `en`                           | Language of what is written for the team (issues, pull requests, comments, commits; no double quotes: `check` reports one): Claude writes in any language; the fixed texts of issues, comments, pull requests and labels exist in `en` and `pt-BR` (any value starting with `pt`), other languages get `en`; setup suggests the language of the repository (a rule of its `CLAUDE.md`, else its `README.md`), `en` when it finds none |
 | `security-fail-on`                                                | `high`                         | Lowest security finding severity that fails the check                    |
 | `security-keep-findings`                                          | `true`                         | Keep the security findings in the review comment, numbered, until a later review finds them resolved (see [`claude-security-review`](#claude-security-review)) |
-| `fix-security` / `fix-security-on`                                | `false` / `high`               | Claude fixes the open security findings at `fix-security-on` or above of its own pull requests, with a regression test, up to 2 fix commits; setup offers it among the layers (`--layers …,fix-security`) (see [`claude-fix-security`](#claude-fix-security)) |
+| `fix-security-on`                                                 | `high`                         | With `fix-security`, Claude fixes the open security findings at `fix-security-on` or above of its own pull requests, with a regression test, up to 2 fix commits (see [`claude-fix-security`](#claude-fix-security)) |
 | `approvals-medium` / `approvals-high`                             | `1` / `1`                      | Human approvals for medium and high risk pull requests                   |
 | `count-author`                                                    | `false`                        | Count a human author with write access as one approval (solo maintainers) |
 | `security-approval-on`                                            | `none`                         | Lowest severity of an open security finding (`none`, `high`, `medium` or `low`) that makes the risk gate require an approval by someone other than the author, even with `count-author`; the security check itself does not fail. Needs `security-keep-findings` |
@@ -58,8 +59,8 @@ The workflow projects call ([`examples/project.yml`](../examples/project.yml)). 
 | `pull_request_review`                                    | `claude`, `gate`                                                         |
 | `pull_request`                                           | `tests`, `review`, `security`, `gate`, and `fix-ci` when the tests fail  |
 | `merge_group`                                            | `tests`, `security`, `gate`                                              |
-| `push` to the default branch, `workflow_dispatch`        | `tests`, then `staging` and `production` when `deploy` is set (`production` on push only with `production: auto`); with `production-branch`, `staging` and, on push, `release` |
-| `push` to the `production-branch`, `workflow_dispatch` on it | `tests`, then `production` (on push only with `production: auto`); on push, `release` |
+| `push` to the default branch, `workflow_dispatch`        | `tests`, then `staging` and `production` when `deploy` is set (`production` on push only with `production: auto`); with `production-branch`, `staging` and, on push, `promote` |
+| `push` to the `production-branch`, `workflow_dispatch` on it | `tests`, then `production` (on push only with `production: auto`); on push, `promote` |
 | `schedule`                                               | `tests` (weekly, with `composer audit` and the Node audit)              |
 | `repository_dispatch` (`incident`)                       | `incident`                                                               |
 
@@ -75,7 +76,7 @@ The workflow packages call ([`examples/package.yml`](../examples/package.yml), s
 | Input   | Default | Description                                                                                |
 | ------- | ------- | ------------------------------------------------------------------------------------------ |
 | `stack` | `laravel` | Stack of the package, which picks its tests: `laravel`, `php` (a [PHP package without Laravel](php/package.md)) or `js` (another one fails the run) |
-| `tests` | `true`  | Run the test suite (`laravel` and `php`: across the matrix, Pint, PHPStan, Rector, the lint command and, once, the `package.json` scripts of `js`); it has the required check `pipeline / tests / all-checks`, so run `protect` again after changing it |
+| `tests` | `true`  | Run the test suite (`laravel` and `php`: across the matrix, Pint, PHPStan, Rector, the lint command and, once, the `package.json` scripts of `js`); it has the required check `pipeline / tests / tests`, so run `protect` again after changing it |
 | `drafts` | `true` | Run the tests on draft pull requests; `false` runs them once the pull request is marked ready for review, so the workflow file's `pull_request` event needs `ready_for_review` among its types (setup writes it, and `check` warns without it). Claude's code review and security review skip drafts either way |
 | `database` | `["sqlite"]` | `laravel`: databases of the matrix (JSON list of `sqlite`, `postgres`, `mysql` and `mariadb`), each server as a service of its own jobs, with its connection in the `DB_*` variables; see [Databases](laravel/package-tests.md#databases). `php` and `js` run on SQLite |
 | `database-on` | `matrix` | `laravel`: where the databases after the first run, `matrix` (every combination) or `newest` (only the newest combination of the matrix); see [Databases](laravel/package-tests.md#databases) |
@@ -84,49 +85,44 @@ The workflow packages call ([`examples/package.yml`](../examples/package.yml), s
 | `publint-version` / `attw-version` | empty | `js`, with `api-check`: npm versions of `publint` and `@arethetypeswrong/cli` (e.g. `0.3`); empty runs the latest |
 | `audit` / `node-audit` | `true` | `js`: audit the dependencies (high and critical advisories) on pull requests that change the lockfile, and on scheduled and manual runs; `false` turns it off |
 
-Secrets: `CODECOV_TOKEN` (optional), passed with `secrets: inherit`.
-
-`package` has only the tests, which need `contents: read`, the only permission a package file used to grant: GitHub checks the permissions of every called workflow when the run starts, even of a job that would be skipped, so a job needing more would stop every package's run. The Claude layers and the risk gate are [`package-claude`](#package-claude), in a job of their own.
-
-
-## `package-claude`
-
-The Claude layers and the risk gate of a package ([Claude and the risk gate (optional)](laravel/package.md#claude-and-the-risk-gate-optional)), called by the `claude` job of [`examples/package-claude.yml`](../examples/package-claude.yml), which setup writes when a layer is on. That job runs after the pipeline job (`needs: pipeline`, `if: ${{ !cancelled() }}`), passing its result, and asks for its own permissions, the same whichever layers are on, since GitHub checks those of every called job, even one that is skipped: `contents`, `pull-requests` and `issues` write, `actions` read and `id-token` write. The workflow file has `pull_request` with `ready_for_review` (the code review skips drafts, so a draft is reviewed once it is ready) and only the events of the layers that are on: `issues` (`assigned`, `labeled`), `issue_comment` and `pull_request_review_comment` (`created`) for `claude`, and `pull_request_review` (`submitted`, `dismissed`) for `claude` and the risk gate; the tests keep `contents: read`.
+The Claude layers ([Claude and the risk gate](laravel/package.md#claude-and-the-risk-gate)) are on by default and the risk gate off, as in apps; the [releases](releases.md) are off:
 
 | Input | Default | Description |
 | --- | --- | --- |
-| `stack` | `laravel` | Stack of the package: the environment prepared for Claude, its plugin and the default high-risk paths |
-| `tests-result` | empty | `needs.pipeline.result`: `failure` on a pull request lets Fix CI run on Claude's own pull requests |
-| `claude` | `false` | [`claude`](#claude) on issues and pull requests (`@claude`, the `claude` and `claude-plan` labels), and with `fix-ci` [`claude-fix-ci`](#claude-fix-ci) on Claude's own pull requests when the tests fail |
+| `claude` | `true` | [`claude`](#claude) on issues and pull requests (`@claude`, the `claude` and `claude-plan` labels), and with `fix-ci` [`claude-fix-ci`](#claude-fix-ci) on Claude's own pull requests when the tests fail |
 | `fix-ci` | `true` | With `claude`: Claude fixes the failed tests of its own pull requests; `false` turns off only that, keeping the rest of `claude` |
-| `review` | `false` | [`claude-review`](#claude-review) once per pull request |
-| `security-review` | `false` | [`claude-security-review`](#claude-security-review) on every push, with the required check `claude / security / security`; run `protect` again after changing it |
-| `risk-gate` | `false` | [`risk-gate`](#risk-gate) with the patterns of a package of the stack, and the required check `claude / gate / gate`; run `protect` again after changing it |
+| `review` | `true` | [`claude-review`](#claude-review) once per pull request |
+| `security-review` | `true` | [`claude-security-review`](#claude-security-review) on every push, with the required check `pipeline / security / security`; run `protect` again after changing it |
+| `risk-gate` | `false` | [`risk-gate`](#risk-gate) with the patterns of a package of the stack, and the required check `pipeline / gate / gate`; run `protect` again after changing it |
+| `release` | `false` | [`package-release`](#package-release) on pushes after the tests passed |
 | `approvals-medium` / `approvals-high` / `count-author` / `extra-high-risk-paths` / `warn-edited-migrations` | `1` / `1` / `false` / empty / `true` | As for apps, with `risk-gate` (`warn-edited-migrations`: Laravel packages only) |
 | `model` / `plan-model` / `fix-ci-model` | `opus` / `best` / `sonnet` | Models of the Claude layers, as for apps |
 | `extra-instructions` | empty | Extra instructions given to every Claude workflow (no double quotes: `check` reports one) |
+| `allowed-bots` | empty | Bots that may start Claude (label, assignment, `@claude`), comma-separated logins, e.g. `my-app[bot]` (a GitHub App that opens issues and labels them `claude`); a bot is not a collaborator, so without it its runs are skipped. `*` allows every bot and is not recommended |
 | `code-review-ref` | empty | As for apps: the version of the `code-review` plugin, the latest when empty |
 | `review-max-turns` | `80` | As for apps: the maximum turns of Claude's review |
 | `update-stacked` | `false` | As for apps (see [`update-stacked`](#update-stacked)) |
-| `language` | `pt-BR` | Language of what Claude writes for the team |
-| `fix-security` / `fix-security-on` | `false` / `high` | As for apps, with `claude` and `security-review` |
+| `language` | `en`    | Language of what Claude writes for the team |
+| `fix-security` / `fix-security-on` | `true` / `high` | As for apps, with `claude` and `security-review` |
 | `security-fail-on` | `high` | Lowest security finding severity that fails the check (`high`, `medium`, `low` or `none`) |
 | `security-keep-findings` | `true` | As for apps, with `security-review`; the comment mentions `@claude` only with `claude` on |
 | `security-approval-on` | `none` | As for apps, with `risk-gate` and `security-review` |
 
-The Claude jobs that write or review code get a rule in front of `extra-instructions`: keep the package's public API compatible. `check` reports a layer that is on when the workflow file lacks its events, or the `claude` job its permissions.
+The Claude jobs that write or review code get a rule in front of `extra-instructions`: keep the package's public API compatible.
 
-Secret: `CLAUDE_CODE_OAUTH_TOKEN` (only with a Claude layer on), passed with `secrets: inherit`.
+GitHub checks the permissions of every job of `package` when the run starts, even of a layer that is off, so the package's workflow file grants them all: `contents`, `pull-requests` and `issues` write, `actions` read and `id-token` write; each job asks only for its own, and the tests keep `contents: read`. The file has `pull_request` with `ready_for_review` (the code review skips drafts, so a draft is reviewed once it is ready) and only the events of the layers that are on: `issues` (`assigned`, `labeled`), `issue_comment` and `pull_request_review_comment` (`created`) for `claude`, and `pull_request_review` (`submitted`, `dismissed`) for `claude` and the risk gate. `check` reports a file that lacks those permissions, or the events of a layer that is on.
+
+Secrets, passed with `secrets: inherit`: `CODECOV_TOKEN` (optional), `CLAUDE_CODE_OAUTH_TOKEN` (with a Claude layer on), and with `release` the ones of [`package-release`](#package-release).
 
 
 ## `package-release`
 
-The releases of a package ([Package releases](releases.md)), called by the `release` job of [`examples/package-release.yml`](../examples/package-release.yml), which setup writes with `--release`. That job runs on pushes after the pipeline job (`needs: pipeline`, `if: github.event_name == 'push'`), and asks for its own permissions: `contents` and `pull-requests` write, and `id-token` write (npm's trusted publishing and provenance); the tests keep `contents: read`. On the default branch, it opens or updates the release pull request (`datalogix/release`), and on the push that merges it, tags the merge commit and creates the GitHub release; for `js`, a second job publishes the tag to npm.
+The releases of a package ([Package releases](releases.md)), called by the `release` job of [`package`](#package) with `release: true` (setup writes it with `--release`). That job runs on pushes after the tests passed, with `contents` and `pull-requests` write, and `id-token` write (npm's trusted publishing and provenance). On the default branch, it opens or updates the release pull request (`datalogix/release`), and on the push that merges it, tags the merge commit and creates the GitHub release; for `js`, a second job publishes the tag to npm.
 
 | Input | Default | Description |
 | --- | --- | --- |
 | `stack` | `laravel` | Stack of the package; `js` also writes the version to `package.json` and publishes to npm |
-| `language` | `pt-BR` | Language of the release pull request and of the changelog headings |
+| `language` | `en`    | Language of the release pull request and of the changelog headings |
 
 Secrets: `RELEASE_APP_CLIENT_ID` and `RELEASE_APP_PRIVATE_KEY` (the [release GitHub App](organization-setup.md#6-create-the-release-github-app), with Contents: read and write, so the release pull request runs its checks), `NPM_TOKEN` (optional, `js`: without it, npm's trusted publishing), passed with `secrets: inherit`.
 
@@ -161,9 +157,10 @@ The tests of a JavaScript or TypeScript library: see [JavaScript library tests](
 | `assignee`                                | empty                                                                                            | Username that triggers Claude when assigned to an issue                   |
 | `branch-name-template`                    | `{{prefix}}{{entityNumber}}-{{description}}-{{timestamp}}`                                       | Branch name for implementations                                           |
 | `commit-signing`                          | `false`                                                                                          | Sign commits through the GitHub API (no rebase or complex git operations) |
+| `allowed-bots`                            | empty                                                                                            | Bots that may run Claude (by label, assignment or `@claude`), comma-separated (with or without `[bot]`), or `*`; a bot is not a collaborator, so the write access check passes it only when named here, and Claude then runs with write access on what it wrote |
 | `php-version` / `node-version`            | detected                                                                                         | Override the environment versions                                         |
 | `extra-instructions`                      | empty                                                                                            | Extra instructions for this project (no double quotes)                    |
-| `language`                                | `pt-BR`                                                                                          | Language of what Claude writes for the team (e.g. `pt-BR`, `en`; no double quotes) |
+| `language`                                | `en`                                                                                             | Language of what Claude writes for the team (e.g. `en`, `pt-BR`; no double quotes) |
 | `allowed-tools`                           | `Read,Write,Edit,MultiEdit,Grep,Glob,Bash(*),mcp__laravel-boost__*`                              | Tools Claude may use                                                      |
 | `disallowed-tools`                        | force push (`-f`, `--force*`, a `+` refspec) and branch deletion (`-d`, `--delete`, `--mirror`, `--prune`) in any position, `gh api` writes (`-X`, `--method`, `-f`, `-F`, `--field`, `--raw-field`, `--input`; reads stay allowed), `gh pr merge`, `gh pr review`, `gh release`, `gh repo`, `gh secret` | Tools Claude may never use; `claude-fix-ci` and `claude-fix-security` have the same default |
 | `plugin-marketplaces` / `plugins`         | empty                                                                                            | Extra marketplaces, besides this repository's at the workflows' version (always added), and extra plugins, besides `core@datalogix`, `ci@datalogix` and the stack's (always installed) |
@@ -183,10 +180,10 @@ Reviews a pull request. `project` calls it once, when the pull request is opened
 | `ignored-authors`                 | `["dependabot[bot]", "renovate[bot]"]` | Authors that are not reviewed (JSON), unless someone else pushed the commits |
 | `allowed-bots`                    | `*`                                    | Bots whose pull requests are reviewed                  |
 | `extra-instructions`              | empty                                  | Extra instructions for this project (no double quotes) |
-| `language`                        | `pt-BR`                                | Language of what Claude writes for the team (e.g. `pt-BR`, `en`; no double quotes) |
+| `language`                        | `en`                                   | Language of what Claude writes for the team (e.g. `en`, `pt-BR`; no double quotes) |
 | `plugin-marketplaces` / `plugins` | same as `claude`                       | Extra Claude Code plugins, besides `code-review` and those of `claude`       |
 | `code-review-ref`                 | empty                                  | Commit, tag or branch of `anthropics/claude-code` to install the `code-review` plugin from; empty uses the latest on every run |
-| `max-turns` / `timeout-minutes`   | `80` / `30`                            | Limits of Claude's review step (`project` and `package-claude` pass `review-max-turns` as `max-turns`) |
+| `max-turns` / `timeout-minutes`   | `80` / `30`                            | Limits of Claude's review step (`project` and `package` pass `review-max-turns` as `max-turns`) |
 
 A review that fails (it reaches `max-turns` or `timeout-minutes`, or the action errors) gets a comment on the pull request saying it did not finish, with a link to the run, from a `warn` job that needs `issues: write`; a review cancelled by a newer run does not.
 
@@ -201,14 +198,14 @@ Runs on every push to a pull request. A pull request whose changes, taken as a w
 | `model`                           | `opus`                                 | Review model                                                                        |
 | `fail-on`                         | `high`                                 | Lowest severity that fails the check: `high`, `medium`, `low` or `none`             |
 | `keep-findings`                   | `true`                                 | Keep the findings in the comment until a later review finds them resolved, and give the open ones to each review; `false` rewrites the comment with each review |
-| `claude-mentions`                 | `true`                                 | The comment says how to ask `@claude` for a fix; `package-claude` passes its `claude` input |
-| `fix-security` / `fix-security-on`| `false` / `high`                       | On a pull request of Claude (`claude/` branch), the comment says Claude fixes the findings at `fix-security-on` or above itself instead of asking `@claude`; `project` and `package-claude` pass their own `fix-security` and `fix-security-on` |
+| `claude-mentions`                 | `true`                                 | The comment says how to ask `@claude` for a fix; `package` passes its `claude` input |
+| `fix-security` / `fix-security-on`| `false` / `high`                       | On a pull request of Claude (`claude/` branch), the comment says Claude fixes the findings at `fix-security-on` or above itself instead of asking `@claude`; `project` and `package` pass their own `fix-security` and `fix-security-on` |
 | `ignored-authors`                 | `["dependabot[bot]", "renovate[bot]"]` | Authors that are not reviewed (JSON), unless someone else pushed the commits; dependencies are covered by `composer audit` and the Node audit |
 | `allowed-bots`                    | `*`                                    | Bots whose pull requests are reviewed                                               |
 | `max-turns` / `timeout-minutes`   | `40` / `30`                            | Limits                                                                              |
 | `plugin-marketplaces` / `plugins` | same as `claude`                       | Extra Claude Code plugins                                                      |
 | `extra-instructions`              | empty                                  | Extra instructions for this project (no double quotes)                              |
-| `language`                        | `pt-BR`                                | Language of what Claude writes for the team (e.g. `pt-BR`, `en`; no double quotes); the fixed texts exist in `pt-BR` and `en`, other languages get `pt-BR` |
+| `language`                        | `en`                                   | Language of what Claude writes for the team (e.g. `en`, `pt-BR`; no double quotes); the fixed texts exist in `en` and `pt-BR`, other languages get `en` |
 
 Claude only reads the code and writes its findings to a file; the workflow publishes them as a single pull request comment, updated on every review, and fails when a finding reaches `fail-on` (a finding with an unknown severity counts as `high`).
 
@@ -223,7 +220,7 @@ Secret: `CLAUDE_CODE_OAUTH_TOKEN` (required).
 | Input                                                   | Default                                                                                                                                    | Description                                                                |
 | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
 | `stack`                                                 | `laravel`                                                                                                                                  | Picks the default `high-risk-paths`: Laravel's, PHP's for `php`, or JavaScript's for `js` |
-| `kind`                                                  | `project`                                                                                                                                  | `package` (what `package-claude` passes) picks the package patterns of the stack: `composer.json`, `package.json`, `bin/*`, `.github/*`, and Laravel's `src/*ServiceProvider.php`, `config/*`, `database/migrations/*`, `routes/*`, PHP's `src/*Bundle.php`, `config/*`, or JavaScript's `.npmignore`, `vite.config.*`, `tsup.config.*`, `tsdown.config.*`, `rollup.config.*`, `tsconfig*.json` |
+| `kind`                                                  | `project`                                                                                                                                  | `package` (what `package` passes) picks the package patterns of the stack: `composer.json`, `package.json`, `bin/*`, `.github/*`, and Laravel's `src/*ServiceProvider.php`, `config/*`, `database/migrations/*`, `routes/*`, PHP's `src/*Bundle.php`, `config/*`, or JavaScript's `.npmignore`, `vite.config.*`, `tsup.config.*`, `tsdown.config.*`, `rollup.config.*`, `tsconfig*.json` |
 | `high-risk-paths`                                       | Laravel: migrations, policies, middleware, `bootstrap/app.php`, auth-related config, `routes/api.php`, `composer.json`, `package.json`, `.github/*`. `js`: `middleware.*`, `proxy.*`, `server/*`, `app/api/*`, `pages/api/*` (also under `src/`), `middleware/*`, `app/middleware/*`, auth files and folders, `prisma/*`, `drizzle/*`, `migrations/*`, `nuxt.config.*`, `next.config.*`, SvelteKit's `svelte.config.*`, `src/hooks.server.*`, `src/lib/server/*` and `src/routes/api/*`, Astro's `astro.config.*` and `src/actions/*` (its endpoints are in `src/pages/api/*`, its middleware in `src/middleware.*`), React Router's and Remix's `react-router.config.*`, `remix.config.*`, `app/routes.ts`, `app/routes/api.*`, `app/routes/api/*`, `app/entry.server.*` and `app/sessions.server.*`, `package.json`, `.github/*`. `php`: `migrations/*`, `db/migrations/*`, `database/migrations/*`, Symfony's `security`, `framework`, `doctrine` and `nelmio_cors` config, `config/routes*`, `config/services.*`, `src/Security/*`, `public/index.php`, `public/.htaccess`, `.env`, `.env.prod`, `*auth*.php`, `*login*.php`, `composer.json`, `package.json`, `.github/*` | Patterns (one per line) that make a pull request high risk                 |
 | `extra-high-risk-paths`                                 | empty | More patterns, added to `high-risk-paths`: a project's own sensitive paths without repeating (or dropping) the defaults |
 | `warn-edited-migrations`                                | `true` | A pull request that changes, renames or removes a migration already on the base branch is high risk, with a warning annotation on the file. Migrations: Laravel `database/migrations/*`; `php` `migrations/*`, `db/migrations/*`, `database/migrations/*`; `js` `prisma/migrations/*`, `drizzle/*.sql`, `migrations/*`; packages, Laravel only. A new migration is not affected |
@@ -234,7 +231,7 @@ Secret: `CLAUDE_CODE_OAUTH_TOKEN` (required).
 | `count-author`                                          | `false`                                                                                                                                    | Count a human author with write access as one approval (solo maintainers)  |
 | `security-approval-on`                                  | `none`                                                                                                                                     | Lowest severity of an open finding of the security review comment (`none`, `high`, `medium` or `low`) that requires an approval by someone other than the author, even with `count-author`, at any risk; the findings are those the comment keeps (`keep-findings` of `claude-security-review`) |
 | `label-prefix`                                          | `risk:`                                                                                                                                    | Prefix of the risk labels                                                  |
-| `language`                                              | `pt-BR`                                                                                                                                    | Language of the label descriptions: `en` for a value starting with `en`, otherwise `pt-BR` |
+| `language`                                              | `en`                                                                                                                                       | Language of the label descriptions: `pt-BR` for a value starting with `pt`, otherwise `en` |
 
 Patterns use shell matching where `*` also matches `/`, so `app/Policies/*` covers subdirectories. Only the latest review of each owner, member or collaborator with write access (write, maintain or admin) counts, and only when it approves the current commit or an earlier one with the same changes (the diff against the base with its line positions, plus each file's mode, so merging or rebasing onto a newer base keeps the approval unless the base changed the pull request's files before or next to its changes; binary files are compared by content; when GitHub cannot compare them, over 300 files, a patch too large to list or a repository tree too large to read, only the current commit counts); bot reviews never count. A renamed file is classified by its old path too (moving a migration to `tests/` is high risk), and a pull request with more than 3000 changed files is high risk, because GitHub lists only the first 3000.
 
@@ -248,7 +245,7 @@ Patterns use shell matching where `*` also matches `/`, so `app/Policies/*` cove
 | `max-turns` / `timeout-minutes`      | `60` / `45`      | Limits per fix                                                        |
 | `php-version` / `node-version`       | detected         | Override the environment versions                                     |
 | `extra-instructions`                 | empty            | Extra instructions for this project (no double quotes)                |
-| `language`                           | `pt-BR`          | Language of what Claude writes for the team (e.g. `pt-BR`, `en`; no double quotes); the fixed texts exist in `pt-BR` and `en`, other languages get `pt-BR` |
+| `language`                           | `en`             | Language of what Claude writes for the team (e.g. `en`, `pt-BR`; no double quotes); the fixed texts exist in `en` and `pt-BR`, other languages get `en` |
 | `allowed-tools` / `disallowed-tools` | same as `claude` | Tools Claude may or may never use                                     |
 | `plugin-marketplaces` / `plugins`    | same as `claude` | Extra Claude Code plugins                                        |
 
@@ -258,7 +255,7 @@ Secret: `CLAUDE_CODE_OAUTH_TOKEN` (required).
 
 ## `claude-fix-security`
 
-Called by `project` and `package-claude` with `fix-security: true`, after the security review of every push to a pull request. On Claude's own pull requests (`claude/` branches) it reads the open findings the review comment keeps (`keep-findings`) and, when one is at `fix-on` or above, runs the stack's `fix-security` command: Claude fixes each finding with a regression test (or explains why it is a false positive), commits with the `[security-fix]` tag and pushes, and the next security review checks the findings again. After `max-attempts` fix commits it stops and comments once. A pull request someone opened by hand is never changed: ask `@claude fix the security problems` there.
+Called by `project` and `package` unless `fix-security: false`, after the security review of every push to a pull request. On Claude's own pull requests (`claude/` branches) it reads the open findings the review comment keeps (`keep-findings`) and, when one is at `fix-on` or above, runs the stack's `fix-security` command: Claude fixes each finding with a regression test (or explains why it is a false positive), commits with the `[security-fix]` tag and pushes, and the next security review checks the findings again. After `max-attempts` fix commits it stops and comments once. A pull request someone opened by hand is never changed: ask `@claude fix the security problems` there.
 
 | Input | Default | Description |
 | --- | --- | --- |
@@ -291,30 +288,30 @@ Called by `project` once per environment, and for rollbacks. Reads the environme
 | `github-deployments` | `true` | Record the deploy in the repository's **Deployments**; `false` still uses the environment (custom deployment protection rules need the record: with them, `false` fails the job) |
 | `timeout-minutes` | `60`      | Job timeout                                                                                     |
 | `monitoring`      | `nightwatch` | Monitoring service named in the issue of a failed deploy, and marked with each deploy when it has deploy markers (`none`: no service) |
-| `language`        | `pt-BR`   | Language of the issues and comments: `en` for a value starting with `en`, otherwise `pt-BR`     |
+| `language`        | `en`      | Language of the issues and comments: `pt-BR` for a value starting with `pt`, otherwise `en`     |
 
 An automatic rollback is watched for 3 minutes; a rollback from the `rollback` label (`project`) for 5.
 
 ## `release-pr`
 
-Called by `project` on pushes when `production-branch` and `deploy` are set. On the default branch, opens the release pull request to the production branch, or updates its list of pending commits; on the production branch, opens a pull request back to the default branch when the production branch has changes it lacks (hotfixes). See [Production branch](deploy.md#production-branch).
+Called by the `promote` job of `project` on pushes when `production-branch` and `deploy` are set (the job was `release` in v2; `release` now names the releases of a package). On the default branch, opens the release pull request to the production branch, or updates its list of pending commits; on the production branch, opens a pull request back to the default branch when the production branch has changes it lacks (hotfixes). See [Production branch](deploy.md#production-branch).
 
 | Input               | Default  | Description                    |
 | ------------------- | -------- | ------------------------------ |
 | `production-branch` | required | Branch deployed to production  |
-| `language`          | `pt-BR`  | Language of the pull request texts: `en` for a value starting with `en`, otherwise `pt-BR` |
+| `language`          | `en`     | Language of the pull request texts: `pt-BR` for a value starting with `pt`, otherwise `en` |
 
 Secrets: `RELEASE_APP_CLIENT_ID` and `RELEASE_APP_PRIVATE_KEY` (optional), of the GitHub App in [Organization setup, step 6](organization-setup.md#6-create-the-release-github-app). Without them the pull requests are opened with the workflow token and run no checks; the repository must have **Allow GitHub Actions to create and approve pull requests** on (setup turns it on; see [Production branch](deploy.md#production-branch)).
 
 ## `update-stacked`
 
-Called by `project` and `package-claude` with `update-stacked: true`, on every push to a pull request of the repository (`synchronize`). It merges the pull request's branch into each open pull request based on it, with GitHub's merges API: a regular merge commit on their branch, never a force push. That merge is a push to the pull request above, so its checks run and, in turn, the pull requests based on it are updated. A pull request from a fork is skipped.
+Called by `project` and `package` with `update-stacked: true`, on every push to a pull request of the repository (`synchronize`). It merges the pull request's branch into each open pull request based on it, with GitHub's merges API: a regular merge commit on their branch, never a force push. That merge is a push to the pull request above, so its checks run and, in turn, the pull requests based on it are updated. A pull request from a fork is skipped.
 
 When a merge conflicts, the pull request above gets a comment saying to merge by hand (`git merge origin/<branch>`); the comment is updated, not repeated, and says so once a later merge works. Any other failure fails the job.
 
 | Input | Default | Description |
 | --- | --- | --- |
-| `language` | `pt-BR` | Language of the comments (`pt-BR` or `en`) |
+| `language` | `en`    | Language of the comments (`en` or `pt-BR`) |
 
 Secrets: `RELEASE_APP_CLIENT_ID` and `RELEASE_APP_PRIVATE_KEY`, the [release GitHub App](organization-setup.md#6-create-the-release-github-app), required: a merge pushed with the workflow token would run no checks on the pull request above, so the job fails without them, and `check` reports it. The App has no `workflows` permission, so a change to `.github/workflows/` in the pull request below cannot be merged this way (the job fails; merge it by hand).
 
@@ -333,7 +330,7 @@ Called by `project` on `repository_dispatch` events of type `incident`, sent by 
 | `max-turns` / `timeout-minutes`   | `40` / `30`                    | Limits                                                                                        |
 | `plugin-marketplaces` / `plugins` | same as `claude`               | Extra Claude Code plugins                                                                |
 | `extra-instructions`              | empty                          | Extra instructions for this project (no double quotes)                                        |
-| `language`                        | `pt-BR`                        | Language of what Claude writes for the team (e.g. `pt-BR`, `en`; no double quotes); the fixed texts exist in `pt-BR` and `en`, other languages get `pt-BR` |
+| `language`                        | `en`                           | Language of what Claude writes for the team (e.g. `en`, `pt-BR`; no double quotes); the fixed texts exist in `en` and `pt-BR`, other languages get `en` |
 
 Secret: `CLAUDE_CODE_OAUTH_TOKEN` (required).
 

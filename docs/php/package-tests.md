@@ -1,6 +1,6 @@
 # PHP package tests
 
-With `stack: php`, the `tests` job of [`package`](../reference.md#package) calls `laravel-package-tests` with an empty Laravel axis (`laravel: '[""]'`), so no framework is installed: each combination of PHP version, dependency stability and OS runs `composer update` with the package's own requirements. Its check `pipeline / tests / all-checks` is required by the branch ruleset. Setting the package up: [Adding a PHP package](package.md).
+With `stack: php`, the `tests` job of [`package`](../reference.md#package) calls `laravel-package-tests` with an empty Laravel axis (`laravel: '[""]'`), so no framework is installed: each combination of PHP version, dependency stability and OS runs `composer update` with the package's own requirements. Its check `pipeline / tests / tests` is required by the branch ruleset. Setting the package up: [Adding a PHP package](package.md).
 
 Everything else is what [Laravel package tests](../laravel/package-tests.md) describes: the test command (`composer test`, else `vendor/bin/pest`, else `vendor/bin/phpunit`), coverage on the newest combination (highest PHP, `prefer-stable`, first OS) checked against `min-coverage` (100% by default, see [Minimum coverage](../coverage.md)), and the `lint` job:
 
@@ -20,7 +20,7 @@ The inputs are those of a Laravel package, except `laravel` and `database`, whic
 ```yaml
 jobs:
   pipeline:
-    uses: datalogix/workflows/.github/workflows/package.yml@v2
+    uses: datalogix/workflows/.github/workflows/package.yml@v3
     secrets: inherit
     with:
       stack: php

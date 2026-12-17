@@ -19,7 +19,7 @@ import {
 import { coverageItems } from '../../lib/coverage.js';
 import { codeOwnerItems, createReport, PROTECT, rulesetItems, SETUP, workflowItems } from '../../lib/evaluate.js';
 import { driftPhrases, requiresCodeOwners, rulesetDrift } from '../../lib/ruleset.js';
-import { checksOn } from '../../lib/state.js';
+import { checksOn, layerOn } from '../../lib/state.js';
 import { codeOwnersStep, repositoryStep, soloStep } from '../../lib/steps.js';
 import { NO_TESTS } from '../../lib/tools.js';
 import { changedFiles, codeOwnersTask, TASK_FILES, workflowFileTask, workflowWarnings } from '../../lib/tasks.js';
@@ -35,12 +35,8 @@ import {
   releaseTasks,
 } from './release.js';
 import {
-  CLAUDE_JOB,
   claudeOn,
-  FIX_CI,
-  FIX_SECURITY,
   LAYER_EVENTS,
-  layersOn,
   PACKAGE_DATABASES,
   PACKAGE_LAYERS,
   PACKAGE_REF,
@@ -53,74 +49,61 @@ import {
 // code owners, and with a Claude layer on, the Claude token, the Claude GitHub App and the labels. A stack's package
 // module (cli/stacks/<stack>/package.js) calls packageKind with what only it knows.
 
-// Check of each layer that can be required, keyed by its answer in packageAnswers: the tests (package.yml, the
-// pipeline job) end in the all-checks job of the stack's package tests; the security review and the risk gate
-// (package-claude.yml, the claude job) are off unless the workflow file turns them on
+// Check of each layer that can be required, keyed by its answer in packageAnswers, the same as a project's
 export const PACKAGE_CHECKS = {
-  tests: 'pipeline / tests / all-checks',
-  securityReview: `${CLAUDE_JOB} / security / security`,
-  riskGate: `${CLAUDE_JOB} / gate / gate`,
+  tests: 'pipeline / tests / tests',
+  securityReview: 'pipeline / security / security',
+  riskGate: 'pipeline / gate / gate',
 };
 
-/**
- * The checks the answers require: checksOn counts a layer as on unless its answer is false, as project.yml's layers
- * are, but the security review and the risk gate of a package are off unless the workflow file turns them on.
- */
-const checksOfPackage = (checks, a) =>
-  checksOn(checks, { ...a, securityReview: a?.securityReview === true, riskGate: a?.riskGate === true });
-
-// What each layer needs of the workflow file: the events that run it and the permissions of the claude job (setup
-// writes them from examples/package-claude.yml; a file edited by hand may lack them)
+// The events that run each layer (setup writes them from examples/package.yml; a file edited by hand may lack them)
 const LAYER_NEEDS = {
-  claude: {
-    name: '@claude',
-    events: LAYER_EVENTS.claude,
-    permissions: { contents: 'write', 'pull-requests': 'write', issues: 'write', actions: 'read', 'id-token': 'write' },
-  },
-  review: {
-    name: 'the code review',
-    events: ['pull_request', ...LAYER_EVENTS.review],
-    permissions: { 'pull-requests': 'read', issues: 'read', 'id-token': 'write' },
-  },
-  securityReview: {
-    name: 'the security review',
-    events: ['pull_request', ...LAYER_EVENTS.securityReview],
-    permissions: { 'pull-requests': 'write', issues: 'write', 'id-token': 'write' },
-  },
-  riskGate: {
-    name: 'the risk gate',
-    events: ['pull_request', ...LAYER_EVENTS.riskGate],
-    permissions: { 'pull-requests': 'write', issues: 'write' },
-  },
+  claude: { name: '@claude', events: LAYER_EVENTS.claude },
+  review: { name: 'the code review', events: ['pull_request', ...LAYER_EVENTS.review] },
+  securityReview: { name: 'the security review', events: ['pull_request', ...LAYER_EVENTS.securityReview] },
+  riskGate: { name: 'the risk gate', events: ['pull_request', ...LAYER_EVENTS.riskGate] },
+};
+
+// What package.yml's jobs ask for: GitHub checks them when the run starts, even those of a layer that is off
+const PIPELINE_PERMISSIONS = {
+  contents: 'write',
+  'pull-requests': 'write',
+  issues: 'write',
+  actions: 'read',
+  'id-token': 'write',
 };
 
 /**
- * The events and permissions the layers that are on need and the workflow file lacks, as an error each, and a warning
- * when what waits for a draft to be marked ready (the code review, the tests with drafts: false) lacks ready_for_review.
+ * The permissions package.yml needs and the events the layers that are on need, when the workflow file lacks them, as
+ * an error each, and a warning when what waits for a draft to be marked ready (the code review, the tests with drafts:
+ * false) lacks ready_for_review.
  */
 function layerNeedItems(report, state) {
   if (!state.workflow) return;
+  // The pipeline job's own permissions, else the workflow's
+  const granted = jobPermissions(state.workflow, 'pipeline') ?? grantedPermissions(state.workflow);
+  const lacking = Object.entries(PIPELINE_PERMISSIONS)
+    .filter(([scope, level]) => !grants(granted, scope, level))
+    .map(([scope, level]) => `${scope}: ${level}`);
+  if (lacking.length)
+    report.error(
+      `The workflow file lacks ${lacking.join(', ')}, which the jobs of package.yml ask for, so no run starts`,
+      SETUP,
+    );
   const events = triggerEvents(state.workflow);
-  // The claude job's own permissions, else the workflow's
-  const granted = jobPermissions(state.workflow, CLAUDE_JOB) ?? grantedPermissions(state.workflow);
   for (const [answer, needs] of Object.entries(LAYER_NEEDS)) {
-    if (state.current?.[answer] !== true) continue;
-    const missing = [
-      ...(events ? needs.events.filter((event) => !events.includes(event)).map((event) => `the ${event} event`) : []),
-      ...Object.entries(needs.permissions)
-        .filter(([scope, level]) => !grants(granted, scope, level))
-        .map(([scope, level]) => `${scope}: ${level}`),
-    ];
+    if (!layerOn(state.current, answer) || !events) continue;
+    const missing = needs.events.filter((event) => !events.includes(event));
     if (missing.length)
       report.error(
-        `The workflow file turns on ${needs.name} but lacks ${missing.join(', ')}, so its jobs do not run or fail`,
+        `The workflow file turns on ${needs.name} but lacks ${missing.map((event) => `the ${event} event`).join(', ')}, so its jobs do not run`,
         SETUP,
       );
   }
   // What waits for a draft to be marked ready runs on ready_for_review, which is not among GitHub's default types: the
   // code review (it skips drafts and runs once per pull request, not on its pushes) and, with drafts: false, the tests
   const waiting = [
-    ...(state.current?.review === true ? ['the code review never runs'] : []),
+    ...(state.current?.review !== false ? ['the code review never runs'] : []),
     ...(state.current?.drafts === false ? ['the tests wait for its next push'] : []),
   ];
   if (waiting.length && events?.includes('pull_request')) {
@@ -136,15 +119,8 @@ function layerNeedItems(report, state) {
 // What the kind reads (read), before it is read
 const PACKAGE_STATE = { codecovToken: false, ...CLAUDE_STATE, ...RELEASE_STATE };
 
-// --layers claude,fix-ci,fix-security,review,security-review,risk-gate, or none
-const LAYER_CHOICES = [
-  PACKAGE_LAYERS.claude,
-  FIX_CI,
-  FIX_SECURITY,
-  PACKAGE_LAYERS.review,
-  PACKAGE_LAYERS.securityReview,
-  PACKAGE_LAYERS.riskGate,
-];
+// --layers claude,review,security-review,risk-gate,fix-ci,fix-security, or none
+const LAYER_CHOICES = Object.values(PACKAGE_LAYERS);
 const layerChoices = (value) => (value.trim() === 'none' ? [] : value.split(',').map((choice) => choice.trim()));
 const validLayers = (value) =>
   layerChoices(value ?? '').every((choice) => LAYER_CHOICES.includes(choice))
@@ -152,9 +128,12 @@ const validLayers = (value) =>
     : `use ${LAYER_CHOICES.join(', ')} separated by commas, or none`;
 
 /** The labels the Claude layers of a package start or skip with: claude and claude-plan, no-review. */
-const labelsOf = (a) => [...(a.claude ? [CLAUDE_LABEL, PLAN_LABEL] : []), ...(a.review ? [NO_REVIEW_LABEL] : [])];
+const labelsOf = (a) => [
+  ...(a.claude !== false ? [CLAUDE_LABEL, PLAN_LABEL] : []),
+  ...(a.review !== false ? [NO_REVIEW_LABEL] : []),
+];
 
-/** The Claude layers of a package, all off unless the workflow file turns them on. */
+/** The Claude layers of a package, on unless the workflow file turns them off; its risk gate, off unless turned on. */
 const layersStep = {
   id: 'layers',
   flag: 'layers',
@@ -163,38 +142,32 @@ const layersStep = {
   ask: async ({ header, ctx }) =>
     orExit(
       await clack.multiselect({
-        message: question(header, 'Claude on issues and pull requests', [
+        message: question(header, 'Claude on issues and pull requests, and the risk gate', [
           '@claude: Claude answers @claude, implements issues labeled claude and plans those labeled claude-plan',
-          'Fix CI: with @claude, Claude fixes the failed tests of its own pull requests',
-          'Fix security: with @claude and the security review, Claude fixes the findings from high up of its own pull requests, with a regression test',
           'Code review: Claude reviews the changes once per pull request and comments',
           'Security review: Claude looks for vulnerabilities on every push; a finding from high up fails the required check (pull requests from forks are not reviewed)',
           'Risk gate: labels each pull request by risk (dependencies, what the package installs in the app, its build and CI are high) and requires a human approval from medium up; no Claude',
+          'Fix CI: with @claude, Claude fixes the failed tests of its own pull requests',
+          'Fix security: with @claude and the security review, Claude fixes the findings from high up of its own pull requests, with a regression test',
           "Each Claude workflow uses the Claude token's usage limits, shared by every project",
         ]),
         options: [
           { value: 'claude', label: '@claude', hint: 'issues and comments' },
-          { value: FIX_CI, label: 'Fix CI', hint: "with @claude, on Claude's pull requests" },
-          { value: FIX_SECURITY, label: 'Fix security', hint: 'with @claude and the security review; off by default' },
           { value: 'review', label: 'Code review', hint: 'once per pull request' },
           { value: 'security-review', label: 'Security review', hint: 'on every push; a required check' },
           { value: 'risk-gate', label: 'Risk gate', hint: 'approvals by risk; a required check' },
+          { value: 'fix-ci', label: 'Fix CI', hint: "with @claude, on Claude's pull requests" },
+          { value: 'fix-security', label: 'Fix security', hint: 'with @claude and the security review' },
         ],
-        // Fix CI is on unless the workflow file turns it off, as in package-claude.yml
-        initialValues: [
-          ...Object.entries(PACKAGE_LAYERS)
-            .filter(([answer]) => ctx.state.current?.[answer] === true)
-            .map(([, input]) => input),
-          ...(ctx.state.current?.fixCi === false ? [] : [FIX_CI]),
-          ...(ctx.state.current?.fixSecurity === true ? [FIX_SECURITY] : []),
-        ],
+        // Each layer is on unless the workflow file turns it off; the risk gate is off unless it turns it on
+        initialValues: Object.entries(PACKAGE_LAYERS)
+          .filter(([answer]) => layerOn(ctx.state.current, answer))
+          .map(([, input]) => input),
         required: false,
       }),
     ),
   then: (answers) => {
     for (const [answer, input] of Object.entries(PACKAGE_LAYERS)) answers[answer] = answers.layers.includes(input);
-    answers.fixCi = answers.layers.includes(FIX_CI);
-    answers.fixSecurity = answers.layers.includes(FIX_SECURITY);
   },
 };
 
@@ -315,7 +288,7 @@ async function setupWarnings(answers, ctx) {
   const { workflow, defaultBranch } = ctx.state;
   const warnings = await workflowWarnings(
     ctx.state,
-    await packageTemplate(defaultBranch, layersOn({ ...ctx.state.current, ...answers })),
+    await packageTemplate(defaultBranch, { ...ctx.state.current, ...answers }),
     await renderPackageWorkflow(workflow ?? '', defaultBranch, answers),
   );
   // The databases of the tests: what setup keeps or drops from the file, and a flag no question of this stack reads
@@ -332,9 +305,9 @@ async function setupWarnings(answers, ctx) {
   // The security inputs the answers leave without effect, as check reports them
   const a = { ...ctx.state.current, ...answers };
   securityInputItems({ warn: (title) => warnings.push(title), error: (title) => warnings.push(title) }, a, {
-    claude: a.claude === true,
-    securityReview: a.securityReview === true,
-    riskGate: a.riskGate === true,
+    claude: a.claude !== false,
+    securityReview: a.securityReview !== false,
+    riskGate: layerOn(a, 'riskGate'),
   });
   return warnings;
 }
@@ -363,7 +336,7 @@ function nextSteps(stack, checks, answers, { results, state }) {
   // gets as --solo or --no-solo
   const phrases = driftPhrases(
     rulesetDrift(state.ruleset, {
-      expected: checksOfPackage(checks, { ...state.current, ...answers }),
+      expected: checksOn(checks, { ...state.current, ...answers }),
       known: Object.values(checks),
       codeOwners: !answers.solo,
       defaultBranch: state.defaultBranch,
@@ -380,9 +353,10 @@ function nextSteps(stack, checks, answers, { results, state }) {
  */
 async function evaluate(stack, checks, state) {
   const report = createReport();
-  if (workflowItems(report, state, { ref: PACKAGE_REF, kind: 'package', fix: SETUP })) coverageItems(report, state);
+  const calls = workflowItems(report, state, { ref: PACKAGE_REF, kind: 'package', fix: SETUP });
+  if (calls) coverageItems(report, state);
   const drift = rulesetItems(report, state, {
-    expected: checksOfPackage(checks, state.current),
+    expected: checksOn(checks, state.current),
     known: Object.values(checks),
   });
   // Optional: without it the tests run, only no coverage report is uploaded
@@ -390,19 +364,18 @@ async function evaluate(stack, checks, state) {
     if (state.codecovToken) report.ok('CODECOV_TOKEN (coverage reports)');
     else report.warn('No CODECOV_TOKEN: the coverage report is not uploaded', `${SETUP}, or coverage: false`);
   }
-  // Without them the Claude jobs that are on fail
-  if (claudeOn(state.current)) {
+  // Without them the Claude jobs that are on fail; a file that does not call package.yml has none yet
+  if (calls && claudeOn(state.current)) {
     labelItems(report, state, labelsOf(state.current));
     claudeItems(report, state);
     promptInputItems(report, state.current);
   }
   layerNeedItems(report, state);
   stackedItems(report, state);
-  // The package layers are off unless the file turns them on
   securityInputItems(report, state.current, {
-    claude: state.current?.claude === true,
-    securityReview: state.current?.securityReview === true,
-    riskGate: state.current?.riskGate === true,
+    claude: state.current?.claude !== false,
+    securityReview: state.current?.securityReview !== false,
+    riskGate: layerOn(state.current, 'riskGate'),
   });
   releaseItems(report, state, stack);
   // The workflow file does not say whether one person maintains the package (protect asks): a missing approval rule
@@ -430,8 +403,8 @@ export function packageKind(stack) {
     answers: workflowAnswers,
     /**
      * What collectState reads from GitHub for a package: whether it can read a Codecov token and, in setup (claude) or
-     * with a Claude layer on, its labels, the Claude token and the Claude GitHub App; in setup or with releases on, the
-     * release GitHub App and the npm token.
+     * with a Claude layer on (all are, unless the workflow file turns them off), its labels, the Claude token and the
+     * Claude GitHub App; in setup or with releases on, the release GitHub App and the npm token.
      */
     read: async (github, read, { current, claude = false } = {}) => {
       const codecov = async () => {
@@ -439,7 +412,8 @@ export function packageKind(stack) {
         const repository = await read('secrets', github.hasRepositorySecret('CODECOV_TOKEN'));
         return repository || (await github.hasOrganizationSecret('CODECOV_TOKEN').catch(() => false));
       };
-      const withClaude = claude || claudeOn(current);
+      // Without a workflow file (current is null) no layer runs yet
+      const withClaude = claude || (current != null && claudeOn(current));
       const [codecovToken, labels, claudeState, release] = await Promise.all([
         codecov(),
         withClaude ? readLabels(github, read) : {},
@@ -456,7 +430,7 @@ export function packageKind(stack) {
     },
     evaluate: (state) => evaluate(stack, checks, state),
     /** Checks to require, from the workflow answers (state.current). */
-    requiredChecks: (state) => checksOfPackage(checks, state.current),
+    requiredChecks: (state) => checksOn(checks, state.current),
     /**
      * Whether code owners must approve changes to .github/: a package's workflow file does not say whether one person
      * maintains it, so --solo or a question does.

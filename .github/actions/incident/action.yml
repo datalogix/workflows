@@ -14,8 +14,8 @@ inputs:
   token:
     default: ${{ github.token }}
   language:
-    description: Language of the issues and comments (pt-BR or en; other languages get pt-BR)
-    default: pt-BR
+    description: Language of the issues and comments (en or pt-BR; other languages get en)
+    default: en
 
 outputs:
   number:

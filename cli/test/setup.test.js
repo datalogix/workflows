@@ -222,7 +222,7 @@ describe('setup steps', () => {
     const answers = { repository: 'datalogix/app', deploy: 'none', incidents: true };
     const steps = nextSteps(answers, { relay: unconfigured, results: [], state: APP_STATE });
     expect(steps).toContainEqual(expect.stringContaining('monitoring relay of datalogix is not set up'));
-    expect(steps).toContainEqual(expect.stringContaining('#v2 org'));
+    expect(steps).toContainEqual(expect.stringContaining('#v3 org'));
     expect(steps).not.toContainEqual(expect.stringContaining('/nightwatch/'));
   });
 
@@ -435,19 +435,34 @@ describe('setup steps', () => {
     const prompt = (id, current) => promptOf(id, { state: { current } });
     expect((await prompt('incidents', { incidents: false })).initialValue).toBe(false);
     expect((await prompt('incidents', null)).initialValue).toBe(true);
-    // A layer turned off in the file stays unchecked
+    // A layer turned off in the file stays unchecked; the risk gate, off by default, only when the file turns it on
     expect(
-      (await prompt('layers', { claude: false, securityReview: false, fixCi: false })).initialValues,
+      (await prompt('layers', { claude: false, securityReview: false, fixCi: false, fixSecurity: false }))
+        .initialValues,
+    ).toStrictEqual(['review']);
+    expect(
+      (
+        await prompt('layers', {
+          claude: false,
+          securityReview: false,
+          fixCi: false,
+          fixSecurity: false,
+          riskGate: true,
+        })
+      ).initialValues,
     ).toStrictEqual(['review', 'risk-gate']);
     expect((await prompt('layers', null)).initialValues).toStrictEqual([
       'claude',
       'review',
       'security-review',
-      'risk-gate',
       'fix-ci',
+      'fix-security',
     ]);
     expect((await prompt('language', { language: 'en' })).initialValue).toBe('en');
-    expect((await prompt('language', null)).initialValue).toBe('pt-BR');
+    // Without a workflow file, the language the repository asks for, else English
+    expect((await prompt('language', null)).initialValue).toBe('en');
+    const detected = await promptOf('language', { state: { current: null, repositoryLanguage: 'pt-BR' } });
+    expect(detected.initialValue).toBe('pt-BR');
   });
 
   test('tells when the monitoring relay cannot be read', async () => {
@@ -740,18 +755,39 @@ describe('setup steps', () => {
     });
   });
 
-  test('offers fix-security among the layers, off unless the workflow file turns it on, and writes it only when on', async () => {
+  test('offers fix-security among the layers, on unless the workflow file turns it off, and writes it only when off', async () => {
     const answers = { layers: ['security-review', 'fix-security'] };
     stepOf('layers').then(answers);
     expect(answers).toMatchObject({ securityReview: true, fixSecurity: true });
     expect(stepOf('layers').validate('review,fix-security')).toBeUndefined();
 
-    const on = await renderProjectWorkflow({ securityReview: true, fixSecurity: true });
-    expect(parseInputs(on)).toMatchObject({ 'fix-security': 'true' });
-    expect(projectAnswers(parseInputs(on)).fixSecurity).toBe(true);
-    expect(parseInputs(await renderProjectWorkflow({ fixSecurity: false }, on))).not.toHaveProperty('fix-security');
+    expect(parseInputs(await renderProjectWorkflow({ fixSecurity: true }))).not.toHaveProperty('fix-security');
+    const off = await renderProjectWorkflow({ fixSecurity: false });
+    expect(parseInputs(off)).toMatchObject({ 'fix-security': 'false' });
+    expect(projectAnswers(parseInputs(off)).fixSecurity).toBe(false);
+    expect(parseInputs(await renderProjectWorkflow({ fixSecurity: true }, off))).not.toHaveProperty('fix-security');
     // Not asked: kept
+    expect(parseInputs(await renderProjectWorkflow({}, off))).toMatchObject({ 'fix-security': 'false' });
+  });
+
+  test('keeps fix-security off and the language in pt-BR when it moves a v2 file to v3, whose defaults differ', async () => {
+    const v2 = (await renderProjectWorkflow({})).replace('project.yml@v3', 'project.yml@v2');
+    // The risk gate was on by default in v2 and is off in v3: it stays on
+    expect(projectAnswers(parseInputs(v2), v2)).toMatchObject({
+      riskGate: true,
+      fixSecurity: false,
+      language: 'pt-BR',
+    });
+    const v3 = await renderProjectWorkflow({}, v2);
+    expect(v3).toContain('project.yml@v3');
+    expect(parseInputs(v3)).toMatchObject({ 'risk-gate': 'true', 'fix-security': 'false', language: 'pt-BR' });
+    // A v2 file in English stays in English, now the default
+    const english = `${v2}    with:\n      language: en\n`;
+    expect(parseInputs(await renderProjectWorkflow({ language: 'en' }, english))).not.toHaveProperty('language');
+    // Turned on in the v2 file: nothing to write
+    const on = `${v2}    with:\n      fix-security: true\n`;
     expect(parseInputs(await renderProjectWorkflow({}, on))).toMatchObject({ 'fix-security': 'true' });
+    expect(parseInputs(await renderProjectWorkflow({ fixSecurity: true }, on))).not.toHaveProperty('fix-security');
   });
 
   test('asks whether to record deploys in GitHub only when the app deploys', () => {
@@ -761,9 +797,12 @@ describe('setup steps', () => {
 
   test('asks for the approvals only in team projects with the risk gate', () => {
     const asked = (answers) => askedSteps(setupSteps(), { ...branchAnswers, ...answers });
-    expect(asked({ solo: false })).toEqual(expect.arrayContaining(['approvalsMedium', 'approvalsHigh']));
-    expect(asked({ solo: true })).not.toContain('approvalsMedium');
+    expect(asked({ solo: false, riskGate: true })).toEqual(
+      expect.arrayContaining(['approvalsMedium', 'approvalsHigh']),
+    );
+    expect(asked({ solo: true, riskGate: true })).not.toContain('approvalsMedium');
     expect(asked({ solo: false, riskGate: false })).not.toContain('approvalsHigh');
+    expect(asked({ solo: false })).not.toContain('approvalsHigh');
     expect(asked({})).toContain('layers');
   });
 
@@ -887,7 +926,7 @@ describe('setup tasks', () => {
     expect(forge).toContain('git checkout --quiet --detach "$FORGE_VAR_COMMIT"');
     expect(forge).toContain('git checkout --quiet --force --detach "${FORGE_VAR_COMMIT:-origin/$FORGE_SITE_BRANCH}"');
     expect(steps).toContainEqual(expect.stringContaining('https://relay.test/nightwatch/datalogix/app'));
-    expect(steps.at(-1)).toContain('npx --allow-git=root github:datalogix/workflows#v2 protect');
+    expect(steps.at(-1)).toContain('npx --allow-git=root github:datalogix/workflows#v3 protect');
   });
 
   test('changes nothing when everything is already set', async (t) => {
@@ -1093,9 +1132,9 @@ describe('setup tasks', () => {
     // The workflow file reaches develop through a pull request, never by pushing to the branches directly
     expect(steps).toContainEqual(expect.stringContaining('gh pr create --base develop'));
     expect(steps).not.toContainEqual(expect.stringContaining('HEAD:main'));
-    expect(steps).toContainEqual(expect.stringContaining('ci: adiciona workflows da Datalogix'));
-    expect(nextSteps({ ...answers, language: 'en' }, { relay, results, state: APP_STATE })).toContainEqual(
-      expect.stringContaining('ci: add Datalogix workflows'),
+    expect(steps).toContainEqual(expect.stringContaining('ci: add Datalogix workflows'));
+    expect(nextSteps({ ...answers, language: 'pt-BR' }, { relay, results, state: APP_STATE })).toContainEqual(
+      expect.stringContaining('ci: adiciona workflows da Datalogix'),
     );
     expect(steps).toContainEqual(expect.stringContaining('git switch develop'));
     expect(steps).toContainEqual(expect.stringContaining('release GitHub App'));
@@ -1128,6 +1167,7 @@ describe('setup tasks', () => {
     expect(await setupWarnings(answers, { state: edited })).toStrictEqual([
       '.github/workflows/datalogix.yml has changes outside its "with:" inputs: they will be replaced by the template',
     ]);
+    // A comment above an input setup keeps is written back; one above no input is removed
     const commented = {
       ...written,
       workflow: workflow.replace(
@@ -1135,8 +1175,10 @@ describe('setup tasks', () => {
         '      # Deploys production\n      production-branch: main',
       ),
     };
-    expect(await setupWarnings(answers, { state: commented })).toStrictEqual([
-      '.github/workflows/datalogix.yml has comments in its "with:" block: they are removed',
+    expect(await setupWarnings(answers, { state: commented })).toStrictEqual([]);
+    const dangling = { ...written, workflow: `${workflow.trimEnd()}\n      # the end\n` };
+    expect(await setupWarnings(answers, { state: dangling })).toStrictEqual([
+      '.github/workflows/datalogix.yml has comments in its "with:" block that are not above an input it keeps: they are removed',
     ]);
     // A comment after a value setup writes is lost; after a value it keeps as it is, it stays
     const trailing = {
@@ -1406,13 +1448,16 @@ describe('setup tasks', () => {
     const root = await tempRoot(t, 'setup-');
     const github = fakeGitHub();
 
-    for (const task of setupTasks({ ...noDeployAnswers, language: 'en' }, { github, root, state: APP_STATE, relay })) {
+    for (const task of setupTasks(
+      { ...noDeployAnswers, language: 'pt-BR' },
+      { github, root, state: APP_STATE, relay },
+    )) {
       await task.run();
     }
-    expect(await readFile(join(root, '.github/workflows/datalogix.yml'), 'utf8')).toMatch(/\n {6}language: en\n/);
-    expect(github.calls).toContainEqual(['label', 'claude', '1d76db', 'Claude implements it and opens a pull request']);
+    expect(await readFile(join(root, '.github/workflows/datalogix.yml'), 'utf8')).toMatch(/\n {6}language: pt-BR\n/);
+    expect(github.calls).toContainEqual(['label', 'claude', '1d76db', 'Claude implementa e abre um pull request']);
 
-    // A language without fixed texts gets the Portuguese descriptions
+    // A language without fixed texts gets the English descriptions
     const other = fakeGitHub();
     for (const task of setupTasks(
       { ...noDeployAnswers, language: 'es' },
@@ -1420,7 +1465,7 @@ describe('setup tasks', () => {
     )) {
       await task.run();
     }
-    expect(other.calls).toContainEqual(['label', 'claude', '1d76db', 'Claude implementa e abre um pull request']);
+    expect(other.calls).toContainEqual(['label', 'claude', '1d76db', 'Claude implements it and opens a pull request']);
   });
 
   test('translates label descriptions that are still the default text, keeping the ones written by hand', async (t) => {
@@ -1508,7 +1553,7 @@ describe('setup tasks', () => {
     const steps = nextSteps(answers, { relay, results: [], state });
     expect(steps).not.toContainEqual(expect.stringContaining('release GitHub App'));
     expect(steps.at(-1)).toContain('Private repository on GitHub Free');
-    expect(steps).not.toContainEqual(expect.stringContaining('workflows#v2 protect'));
+    expect(steps).not.toContainEqual(expect.stringContaining('workflows#v3 protect'));
   });
 
   test('explains how to allow GitHub Actions pull requests when the repository setting cannot be changed', async () => {
@@ -1712,12 +1757,12 @@ describe('next steps', () => {
     expect(commit({ ...APP_STATE, ruleset: { id: 7 } })).toContain('gh pr create --base main --fill');
     expect(commit(APP_STATE)).toMatch(/^Commit and push:/);
     // Running setup again updates the file it created before
-    expect(commit(APP_STATE)).toContain('ci: atualiza workflows da Datalogix');
+    expect(commit(APP_STATE)).toContain('ci: update Datalogix workflows');
     expect(
-      nextSteps({ ...answers, language: 'en' }, { relay, results, state: APP_STATE }).find((step) =>
+      nextSteps({ ...answers, language: 'pt-BR' }, { relay, results, state: APP_STATE }).find((step) =>
         step.startsWith('Commit'),
       ),
-    ).toContain('ci: update Datalogix workflows');
+    ).toContain('ci: atualiza workflows da Datalogix');
   });
 
   test('opens a pull request for the workflow file when only the default branch changed', async (t) => {
@@ -1965,7 +2010,7 @@ describe('next steps', () => {
     const answers = { ...branchAnswers, branches: false, securityReview: true, riskGate: true };
     const protect = (state, extra = {}) =>
       nextSteps({ ...answers, ...extra }, { relay, results: [], state }).filter((step) =>
-        step.includes('workflows#v2 protect'),
+        step.includes('workflows#v3 protect'),
       );
 
     expect(protect(APP_STATE)).toStrictEqual([
@@ -1984,7 +2029,7 @@ describe('next steps', () => {
 
   test('tells to protect both branches when the project has two', () => {
     const protect = nextSteps(branchAnswers, { relay, results: [], state: APP_STATE }).find((step) =>
-      step.includes('workflows#v2 protect'),
+      step.includes('workflows#v3 protect'),
     );
     expect(protect).toMatch(/^After the first pull request shows its checks, protect the branches:/);
   });
@@ -2020,7 +2065,7 @@ describe('setup command', () => {
     const github = setupGitHub({ workflowPermissions: async () => (read.push('workflowPermissions'), null) });
     expect(await setup(ctx(github))).toBe(0);
     expect(read).toStrictEqual(['workflowPermissions']);
-    expect(await readFile(join(root, '.github/workflows/datalogix.yml'), 'utf8')).toContain('project.yml@v2');
+    expect(await readFile(join(root, '.github/workflows/datalogix.yml'), 'utf8')).toContain('project.yml@v3');
 
     const failing = setupGitHub({
       createLabel: async () => {

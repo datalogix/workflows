@@ -94,7 +94,7 @@ export function parseArgs(argv) {
   return { command: command ?? (flags.help ? 'help' : 'setup'), flags };
 }
 
-export const HELP = `Usage: npx --allow-git=root github:datalogix/workflows#v2 <command> [options]
+export const HELP = `Usage: npx --allow-git=root github:datalogix/workflows#v3 <command> [options]
 
 Run it from the project folder. It uses your gh login.
 
@@ -127,11 +127,11 @@ Options (each one skips its question in setup)
   --solo / --no-solo          You work alone on the project (protect: packages only; apps read the workflow file)
   --approvals-medium 1        Human approvals a medium-risk pull request needs (team projects)
   --approvals-high 1          Human approvals a high-risk pull request needs (team projects)
-  --layers review,security-review,risk-gate,fix-ci,fix-security  Claude workflows and risk gate on pull requests (none
-                              turns all off; fix-security is off by default; packages: claude,fix-ci,fix-security,
-                              review,security-review,risk-gate, all off by default but fix-ci, which runs with claude)
+  --layers claude,review,security-review,risk-gate,fix-ci,fix-security  Claude on issues and pull requests and the
+                              risk gate (none turns all off; apps: all on by default but fix-security; packages: all
+                              off by default but fix-ci; fix-ci and fix-security run with claude)
   --code-owners "@user"       Who must approve changes to .github/ (users or @org/teams)
-  --language pt-BR            Language of what is written for the team (fixed texts: pt-BR or en)
+  --language en               Language of what is written for the team (fixed texts: en or pt-BR; default: detected)
   --lint pint,phpstan,rector,eslint,prettier,stylelint,command  Lint checks, separated by commas (none turns
                               lint off)
   --lint-command "<command>"  Lint command, with --lint command

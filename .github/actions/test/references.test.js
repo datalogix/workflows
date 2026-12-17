@@ -22,8 +22,8 @@ async function files(dir) {
   return found;
 }
 
-// `datalogix/workflows/.github/workflows/project.yml@v2`, `datalogix/workflows/.github/actions/plugins@v2` and
-// `github:datalogix/workflows#v2`
+// `datalogix/workflows/.github/workflows/project.yml@v3`, `datalogix/workflows/.github/actions/plugins@v3` and
+// `github:datalogix/workflows#v3`
 const REFERENCE = /datalogix\/workflows(?:\/[^\s"'`)@#]*)?[@#](v\d+)\b/g;
 
 // A new major moves every internal reference together (docs/maintaining.md): one left behind would make a project

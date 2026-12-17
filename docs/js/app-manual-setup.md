@@ -9,7 +9,7 @@ Copy [`examples/project.yml`](../../examples/project.yml) to `.github/workflows/
 ```yaml
 jobs:
   pipeline:
-    uses: datalogix/workflows/.github/workflows/project.yml@v2
+    uses: datalogix/workflows/.github/workflows/project.yml@v3
     secrets: inherit
     with:
       stack: js

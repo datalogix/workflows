@@ -21,8 +21,8 @@ inputs:
     description: npm mode, an npm token; empty publishes with trusted publishing (OIDC, id-token write)
     default: ""
   language:
-    description: Language of the pull request and release texts (pt-BR or en; other languages get pt-BR)
-    default: pt-BR
+    description: Language of the pull request and release texts (en or pt-BR; other languages get en)
+    default: en
 
 outputs:
   tag:

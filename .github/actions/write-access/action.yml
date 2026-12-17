@@ -1,9 +1,14 @@
 name: Datalogix write access
 description: Whether the user who triggered the run can push to the repository, which running Claude takes
 
+inputs:
+  allowed-bots:
+    description: Bots that may run Claude, comma-separated (with or without [bot]), or * for every bot; empty allows none. A bot is not a collaborator, so its permission cannot be read
+    default: ""
+
 outputs:
   skip:
-    description: true when the user has no write access, so the job leaves Claude out
+    description: true when the user has no write access (or is a bot not in allowed-bots), so the job leaves Claude out
     value: ${{ steps.access.outputs.skip }}
 
 runs:
@@ -15,4 +20,6 @@ runs:
       env:
         GH_TOKEN: ${{ github.token }}
         SENDER: ${{ github.event.sender.login }}
+        SENDER_TYPE: ${{ github.event.sender.type }}
+        ALLOWED_BOTS: ${{ inputs.allowed-bots }}
       run: bash "$GITHUB_ACTION_PATH/write-access.sh"

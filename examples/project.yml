@@ -32,21 +32,23 @@ permissions:
 
 jobs:
   pipeline:
-    uses: datalogix/workflows/.github/workflows/project.yml@v2
+    uses: datalogix/workflows/.github/workflows/project.yml@v3
     secrets: inherit
     # All inputs are optional:
     # with:
     #   php-version: "8.3"
     #   deploy: forge
     #   production-branch: main   # also add the default branch to push.branches, e.g. [develop, main]
-    #   count-author: true
+    #   risk-gate: true   # approvals by risk, with the required check pipeline / gate / gate
+    #   count-author: true   # with the risk gate: the author counts as one approval (solo maintainer)
     #   claude: false   # no @claude replies and no claude or claude-plan labels
     #   github-deployments: false   # no record in the repository's Deployments
     #   security-fail-on: medium
     #   security-approval-on: medium   # an open finding needs an approval by someone other than the author
-    #   fix-security: true   # Claude fixes the security findings of its own pull requests
+    #   fix-security: false   # Claude does not fix the security findings of its own pull requests
     #   update-stacked: true   # merge a pushed pull request into those based on it (release GitHub App)
     #   node-audit: false   # turn off only the Node audit; better, ignore the one advisory
     #   min-coverage: 80   # the coverage is shown either way; 0 (the default) never fails
     #   extra-instructions: This project uses Livewire; prefer Livewire components over controllers.
-    #   language: en   # what is written for the team; pt-BR by default
+    #   allowed-bots: my-app[bot]   # a GitHub App that labels issues claude may start Claude
+    #   language: pt-BR   # what is written for the team; en by default

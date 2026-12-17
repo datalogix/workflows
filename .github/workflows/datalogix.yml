@@ -28,7 +28,7 @@ jobs:
       issues: write
       actions: read
       id-token: write
-    uses: datalogix/workflows/.github/workflows/claude.yml@v2
+    uses: datalogix/workflows/.github/workflows/claude.yml@v3
     # CLAUDE_CODE_OAUTH_TOKEN
     secrets: inherit
     with:
@@ -39,7 +39,7 @@ jobs:
         and CLI in sync. Its plugins (core, laravel, php, js) describe the projects that use these workflows, not this
         repository; where they differ, CLAUDE.md wins. Before opening or updating a pull request, run npm test, npm run
         lint, shellcheck -x on the changed scripts of .github/actions and actionlint as ci.yml does. ci does not exercise
-        laravel-package-tests, laravel-app-tests, package-claude, package-release, deploy, release-pr, update-stacked or
+        laravel-package-tests, laravel-app-tests, package-release, deploy, release-pr, update-stacked or
         the Claude workflows (claude, claude-review, claude-security-review, claude-fix-ci, claude-fix-security,
         incident): say in the pull request that they need a real project pointed at the branch. Never name the projects
         or packages that use these workflows: this repository is public.
@@ -51,7 +51,7 @@ jobs:
       pull-requests: read
       issues: write
       id-token: write
-    uses: datalogix/workflows/.github/workflows/claude-review.yml@v2
+    uses: datalogix/workflows/.github/workflows/claude-review.yml@v3
     # CLAUDE_CODE_OAUTH_TOKEN
     secrets: inherit
     with:

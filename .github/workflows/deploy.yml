@@ -57,8 +57,8 @@ on:
         description: Monitoring service named in the issue of a failed deploy, and marked with each deploy when it has a script in .github/actions/deploy/monitoring with deploy markers (none for no service)
       language:
         type: string
-        default: pt-BR
-        description: Language of the issues and comments (pt-BR or en; other languages get pt-BR)
+        default: en
+        description: Language of the issues and comments (en or pt-BR; other languages get en)
 
 jobs:
   deploy:
@@ -112,7 +112,7 @@ jobs:
 
     steps:
       - name: Check configuration
-        uses: datalogix/workflows/.github/actions/deploy@v2
+        uses: datalogix/workflows/.github/actions/deploy@v3
         env:
           SENDER: ${{ github.event.sender.login }}
         with:
@@ -120,13 +120,13 @@ jobs:
 
       - name: Choose the release
         id: release
-        uses: datalogix/workflows/.github/actions/deploy@v2
+        uses: datalogix/workflows/.github/actions/deploy@v3
         with:
           step: choose
 
       - name: Deploy
         id: deploy
-        uses: datalogix/workflows/.github/actions/deploy@v2
+        uses: datalogix/workflows/.github/actions/deploy@v3
         env:
           SHA: ${{ steps.release.outputs.sha }}
           # Marked as rolled back once the provider accepts the rollback, or finishes it when it follows its deploys
@@ -136,13 +136,13 @@ jobs:
 
       - name: Wait for the deploy
         id: settle
-        uses: datalogix/workflows/.github/actions/deploy@v2
+        uses: datalogix/workflows/.github/actions/deploy@v3
         with:
           step: settle
 
       - name: Watch health
         id: watch
-        uses: datalogix/workflows/.github/actions/deploy@v2
+        uses: datalogix/workflows/.github/actions/deploy@v3
         env:
           SHA: ${{ steps.release.outputs.sha }}
         with:
@@ -151,13 +151,13 @@ jobs:
       - name: Roll back
         id: rollback
         if: failure() && steps.watch.outcome == 'failure' && inputs.mode == 'deploy' && inputs.rollback
-        uses: datalogix/workflows/.github/actions/deploy@v2
+        uses: datalogix/workflows/.github/actions/deploy@v3
         with:
           step: rollback
 
       - name: Open an issue
         if: failure() && (steps.watch.outcome == 'failure' || steps.settle.outcome == 'failure') && inputs.mode == 'deploy'
-        uses: datalogix/workflows/.github/actions/deploy@v2
+        uses: datalogix/workflows/.github/actions/deploy@v3
         env:
           TARGET: ${{ steps.rollback.outputs.target }}
           ROLLBACK: ${{ steps.rollback.outcome }}
@@ -167,7 +167,7 @@ jobs:
 
       - name: Report the rollback
         if: always() && inputs.mode == 'rollback' && inputs.issue > 0
-        uses: datalogix/workflows/.github/actions/deploy@v2
+        uses: datalogix/workflows/.github/actions/deploy@v3
         env:
           ISSUE: ${{ inputs.issue }}
           LABEL: ${{ inputs.rollback-label }}

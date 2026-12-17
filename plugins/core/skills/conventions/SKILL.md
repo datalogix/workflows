@@ -9,7 +9,7 @@ These rules apply to every project. The stack's conventions skill (e.g. `laravel
 
 ## Language
 
-- The team language is the one the system prompt names (`Team language: <language>`); without one, it is **Brazilian Portuguese**.
+- The team language is the one the system prompt names (`Team language: <language>`). Without one, it is the language the project's `CLAUDE.md` names for its issues, pull requests or commits (e.g. `- Issues and pull requests: English`), else the language its `README.md` is written in, else **English**.
 - Everything you write for the team is in the team language: issue and PR comments, PR titles and descriptions, commit messages.
 - Use Conventional Commits with the type in English (`feat`, `fix`, `chore`, `docs`, `refactor`, `test`, `style`, `perf`, `build`, `ci`) and the description in the team language.
   - Example: `feat: adiciona autenticação via OAuth`

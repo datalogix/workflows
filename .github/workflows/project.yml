@@ -33,7 +33,7 @@ on:
         description: Claude security review on every pull request (not drafts, forks or ignored authors such as Dependabot)
       risk-gate:
         type: boolean
-        default: true
+        default: false
         description: Label pull requests by risk and require human approvals according to it
       fix-ci:
         type: boolean
@@ -199,6 +199,10 @@ on:
         type: string
         default: ""
         description: Extra instructions for this project, given to every Claude workflow (no double quotes)
+      allowed-bots:
+        type: string
+        default: ""
+        description: Bots that may start Claude (label, assignment, @claude), comma-separated logins (e.g. my-app[bot]); a bot is not a collaborator, so without it its runs are skipped. * allows every bot and is not recommended
       code-review-ref:
         type: string
         default: ""
@@ -209,8 +213,8 @@ on:
         description: Maximum turns of Claude's review; a review that reaches it fails and says so on the pull request
       language:
         type: string
-        default: pt-BR
-        description: Language of what is written for the team (issues, pull requests, comments, commits; no double quotes). Claude writes in any language; the fixed texts exist in pt-BR and en, and other languages get pt-BR
+        default: en
+        description: Language of what is written for the team (issues, pull requests, comments, commits; no double quotes). Claude writes in any language; the fixed texts exist in en and pt-BR, and other languages get en; setup suggests the language of the repository (its CLAUDE.md, then its README), en when it finds none
 
       # Security review and risk gate
       security-fail-on:
@@ -223,7 +227,7 @@ on:
         description: Keep the security findings in the review comment, numbered, until a later review finds them resolved; false rewrites the comment with each review
       fix-security:
         type: boolean
-        default: false
+        default: true
         description: Let Claude fix the open security findings of its own pull requests (claude/ branches), with a regression test, up to 2 fix commits per pull request; needs claude and the security review with keep-findings
       fix-security-on:
         type: string
@@ -283,7 +287,7 @@ jobs:
       issues: write
       actions: read
       id-token: write
-    uses: datalogix/workflows/.github/workflows/claude.yml@v2
+    uses: datalogix/workflows/.github/workflows/claude.yml@v3
     secrets: inherit
     with:
       stack: ${{ inputs.stack == 'js' && 'js' || inputs.stack == 'php' && 'php' || 'laravel' }}
@@ -293,6 +297,7 @@ jobs:
       plan-model: ${{ inputs.plan-model }}
       extra-instructions: ${{ inputs.extra-instructions }}
       language: ${{ inputs.language }}
+      allowed-bots: ${{ inputs.allowed-bots }}
 
   # Laravel and PHP apps share laravel-app-tests: its setup and test command follow the files of the app (artisan,
   # bin/console, bin/phpunit)
@@ -300,7 +305,7 @@ jobs:
     if: contains(fromJSON('["laravel", "php"]'), inputs.stack) && inputs.tests && contains(fromJSON('["push", "pull_request", "merge_group", "schedule", "workflow_dispatch"]'), github.event_name)
     permissions:
       contents: read
-    uses: datalogix/workflows/.github/workflows/laravel-app-tests.yml@v2
+    uses: datalogix/workflows/.github/workflows/laravel-app-tests.yml@v3
     with:
       php-version: ${{ inputs.php-version }}
       node-version: ${{ inputs.node-version }}
@@ -330,7 +335,7 @@ jobs:
     if: inputs.stack == 'js' && inputs.tests && contains(fromJSON('["push", "pull_request", "merge_group", "schedule", "workflow_dispatch"]'), github.event_name)
     permissions:
       contents: read
-    uses: datalogix/workflows/.github/workflows/node-app-tests.yml@v2
+    uses: datalogix/workflows/.github/workflows/node-app-tests.yml@v3
     with:
       node-version: ${{ inputs.node-version }}
       typecheck: ${{ inputs.typecheck }}
@@ -358,7 +363,7 @@ jobs:
       pull-requests: read
       issues: write
       id-token: write
-    uses: datalogix/workflows/.github/workflows/claude-review.yml@v2
+    uses: datalogix/workflows/.github/workflows/claude-review.yml@v3
     secrets: inherit
     with:
       stack: ${{ inputs.stack == 'js' && 'js' || inputs.stack == 'php' && 'php' || 'laravel' }}
@@ -375,7 +380,7 @@ jobs:
       pull-requests: write
       issues: write
       id-token: write
-    uses: datalogix/workflows/.github/workflows/claude-security-review.yml@v2
+    uses: datalogix/workflows/.github/workflows/claude-security-review.yml@v3
     secrets: inherit
     with:
       stack: ${{ inputs.stack == 'js' && 'js' || inputs.stack == 'php' && 'php' || 'laravel' }}
@@ -397,7 +402,7 @@ jobs:
       contents: read
       pull-requests: write
       issues: write
-    uses: datalogix/workflows/.github/workflows/risk-gate.yml@v2
+    uses: datalogix/workflows/.github/workflows/risk-gate.yml@v3
     with:
       stack: ${{ inputs.stack == 'js' && 'js' || inputs.stack == 'php' && 'php' || 'laravel' }}
       approvals-medium: ${{ inputs.approvals-medium }}
@@ -413,7 +418,7 @@ jobs:
     if: contains(fromJSON('["laravel", "php", "js"]'), inputs.stack) && inputs.update-stacked && github.event_name == 'pull_request' && github.event.action == 'synchronize'
     permissions:
       contents: read
-    uses: datalogix/workflows/.github/workflows/update-stacked.yml@v2
+    uses: datalogix/workflows/.github/workflows/update-stacked.yml@v3
     secrets: inherit
     with:
       language: ${{ inputs.language }}
@@ -428,7 +433,7 @@ jobs:
       issues: write
       actions: read
       id-token: write
-    uses: datalogix/workflows/.github/workflows/claude-fix-ci.yml@v2
+    uses: datalogix/workflows/.github/workflows/claude-fix-ci.yml@v3
     secrets: inherit
     with:
       stack: ${{ inputs.stack == 'js' && 'js' || inputs.stack == 'php' && 'php' || 'laravel' }}
@@ -447,7 +452,7 @@ jobs:
       pull-requests: write
       issues: write
       id-token: write
-    uses: datalogix/workflows/.github/workflows/claude-fix-security.yml@v2
+    uses: datalogix/workflows/.github/workflows/claude-fix-security.yml@v3
     secrets: inherit
     with:
       stack: ${{ inputs.stack == 'js' && 'js' || inputs.stack == 'php' && 'php' || 'laravel' }}
@@ -469,7 +474,7 @@ jobs:
     permissions:
       contents: write
       issues: write
-    uses: datalogix/workflows/.github/workflows/deploy.yml@v2
+    uses: datalogix/workflows/.github/workflows/deploy.yml@v3
     secrets: inherit
     with:
       environment: staging
@@ -492,7 +497,7 @@ jobs:
     permissions:
       contents: write
       issues: write
-    uses: datalogix/workflows/.github/workflows/deploy.yml@v2
+    uses: datalogix/workflows/.github/workflows/deploy.yml@v3
     secrets: inherit
     with:
       environment: production
@@ -504,7 +509,7 @@ jobs:
       monitoring: ${{ inputs.monitoring }}
       language: ${{ inputs.language }}
 
-  release:
+  promote:
     if: |
       contains(fromJSON('["laravel", "php", "js"]'), inputs.stack) && inputs.deploy != 'none' && inputs.production-branch != '' && github.event_name == 'push' &&
       (github.ref == format('refs/heads/{0}', github.event.repository.default_branch) ||
@@ -512,7 +517,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
-    uses: datalogix/workflows/.github/workflows/release-pr.yml@v2
+    uses: datalogix/workflows/.github/workflows/release-pr.yml@v3
     secrets: inherit
     with:
       production-branch: ${{ inputs.production-branch }}
@@ -524,7 +529,7 @@ jobs:
       contents: read
       issues: write
       id-token: write
-    uses: datalogix/workflows/.github/workflows/incident.yml@v2
+    uses: datalogix/workflows/.github/workflows/incident.yml@v3
     secrets: inherit
     with:
       stack: ${{ inputs.stack == 'js' && 'js' || inputs.stack == 'php' && 'php' || 'laravel' }}
@@ -543,7 +548,7 @@ jobs:
     permissions:
       contents: write
       issues: write
-    uses: datalogix/workflows/.github/workflows/deploy.yml@v2
+    uses: datalogix/workflows/.github/workflows/deploy.yml@v3
     secrets: inherit
     with:
       # Issues opened by a failed deploy or the monitoring service carry an env:<name> label; an issue without
@@ -573,7 +578,7 @@ jobs:
     steps:
       - name: Datalogix language
         id: language
-        uses: datalogix/workflows/.github/actions/language@v2
+        uses: datalogix/workflows/.github/actions/language@v3
         with:
           language: ${{ inputs.language }}
 

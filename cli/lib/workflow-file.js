@@ -86,14 +86,6 @@ export function hasJob(content, name) {
   return jobStart(lf(content).split('\n'), name) !== -1;
 }
 
-/** The text of a job (its line and everything indented below it), without the blank lines after it, or null. */
-export function jobText(content, name) {
-  const lines = lf(content).split('\n');
-  const start = jobStart(lines, name);
-  if (start === -1) return null;
-  return lines.slice(start, jobEnd(lines, name)).join('\n').trimEnd();
-}
-
 /** The content without a job, and without the blank lines it leaves. */
 export function withoutJob(content, name) {
   const lines = lf(content).split('\n');
@@ -103,12 +95,6 @@ export function withoutJob(content, name) {
     .join('\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
-}
-
-/** The lines of a template up to the end of its pipeline job: the base setup writes the pipeline's inputs after. */
-export function upToPipeline(content) {
-  const lines = lf(content).split('\n');
-  return lines.slice(0, pipelineEnd(lines)).join('\n').trimEnd();
 }
 
 /** What the file has after the pipeline job (another job, say), without the blank lines around it. */
@@ -137,22 +123,55 @@ export function droppedInputComments(content, rendered) {
     .map(([name]) => name);
 }
 
-/** Whether the `with:` block of the pipeline job has comment lines, which setup does not write back. */
-export function hasInputComments(content) {
+/**
+ * The comment lines of the pipeline job's `with:` block, the `with:` line itself when it ends with a comment. A deeper
+ * # line of a block scalar (key: |, key: >-) is part of its value, which is written back.
+ */
+function inputCommentLines(content) {
   const lines = lf(content).split('\n');
   const block = inputsBlock(lines);
-  if (!block) return false;
-  if (/#/.test(lines[block.start])) return true;
-  // Whether the lines that follow belong to a block scalar (key: |, key: >-), whose deeper # lines are part of the
-  // value, which is written back
+  if (!block) return [];
+  const comments = /#/.test(lines[block.start]) ? [lines[block.start]] : [];
   let scalarBlock = false;
   for (const line of lines.slice(block.start + 1, block.end)) {
     const input = /^ {6}[\w-]+:\s*(.*)$/.exec(line);
     if (input) scalarBlock = /^[|>][-+\d]*\s*(?:#.*)?$/.test(input[1]);
-    else if (/^ {0,6}#/.test(line) || (/^\s*#/.test(line) && !scalarBlock)) return true;
-    else if (line.trim() && !/^ {6}/.test(line)) return false;
+    else if (/^ {0,6}#/.test(line) || (/^\s*#/.test(line) && !scalarBlock)) comments.push(line);
+    else if (line.trim() && !/^ {6}/.test(line)) break;
   }
-  return false;
+  return comments;
+}
+
+/** Whether the `with:` block of the pipeline job has comment lines. */
+export function hasInputComments(content) {
+  return inputCommentLines(content).length > 0;
+}
+
+/** Whether the rendered workflow file lacks comment lines of the existing file's `with:` block. */
+export function dropsInputComments(content, rendered) {
+  const kept = inputCommentLines(rendered);
+  return inputCommentLines(content).some((line) => !kept.includes(line));
+}
+
+/**
+ * The comment lines right above each input of the pipeline job's `with:` block, as { input: lines }, so setup writes
+ * them back above the input when it keeps it.
+ */
+export function inputLeadComments(content) {
+  const comments = {};
+  const lines = lf(content).split('\n');
+  const block = inputsBlock(lines);
+  if (!block) return comments;
+  let pending = [];
+  for (const line of lines.slice(block.start + 1, block.end)) {
+    const input = /^ {6}([\w-]+):/.exec(line);
+    if (/^ {6}#/.test(line)) pending.push(line.trimEnd());
+    else if (input) {
+      if (pending.length) comments[input[1]] = pending;
+      pending = [];
+    } else pending = [];
+  }
+  return comments;
 }
 
 /**
@@ -216,10 +235,13 @@ export function withoutEvents(content, events) {
   const lines = lf(content).split('\n');
   const on = lines.findIndex((line) => /^(?:on|'on'|"on"):[ \t]*$/.test(line));
   if (on === -1) return content;
+  // The on: block ends at the next top-level key (permissions:, jobs:)
+  const next = lines.findIndex((line, index) => index > on && /^[^\s#]/.test(line));
+  const end = next === -1 ? lines.length : next;
   const kept = [];
   let dropping = false;
   for (const [index, line] of lines.entries()) {
-    const event = index > on ? /^ {2}([\w-]+):/.exec(line) : null;
+    const event = index > on && index < end ? /^ {2}([\w-]+):/.exec(line) : null;
     if (event) dropping = events.includes(event[1]);
     else if (dropping && !/^ {4}/.test(line)) dropping = false;
     if (!dropping) kept.push(line);
@@ -412,6 +434,13 @@ export function refStatus(content, ref) {
   return { status: `v${major}` === refVersion(ref) ? 'release' : 'other-major', version };
 }
 
+/** Whether the file calls the reusable workflow `ref` at an older major (`@v2` or `@v2.1.0` for a `ref` at `@v3`). */
+export function callsOlderMajor(content, ref) {
+  const version = content ? usesRef(content, ref) : null;
+  const major = /^v(\d+)(?:\.\d+\.\d+)?$/.exec(version ?? '')?.[1];
+  return major !== undefined && Number(major) < Number(refVersion(ref).slice(1));
+}
+
 /** The version of a workflow reference: `v2` of `owner/repo/path@v2`. */
 export function refVersion(ref) {
   return ref.slice(ref.indexOf('@') + 1);
@@ -441,11 +470,14 @@ function withoutOptionalInputs(base) {
 
 /**
  * A template base followed by its `with:` block, from [input, raw value] pairs (multi-line values as parseInputs keeps
- * them), and what the existing file has after the pipeline job (afterInputs).
+ * them) each under its comment lines (inputLeadComments), and what the existing file has after the pipeline job
+ * (afterInputs).
  */
-export function withInputs(base, inputs, after = '') {
+export function withInputs(base, inputs, after = '', comments = {}) {
   const block = inputs.length
-    ? ['    with:', ...inputs.map(([key, value]) => `      ${key}: ${value}`)].join('\n')
+    ? ['    with:', ...inputs.flatMap(([key, value]) => [...(comments[key] ?? []), `      ${key}: ${value}`])].join(
+        '\n',
+      )
     : '';
   return `${base}\n${block ? `${block}\n` : ''}${after ? `\n${after}\n` : ''}`;
 }

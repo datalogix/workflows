@@ -1,9 +1,6 @@
 name: package-release
 
-# The releases of a package, off unless its workflow file calls this from a job of its own (examples/package-release.yml):
-# `release`, after the pipeline job (needs: pipeline) on pushes, with the permissions releases need. Like
-# package-claude.yml, it is not in package.yml: GitHub checks the permissions of every called workflow when the run
-# starts, so a package file that grants only contents: read would no longer start.
+# The releases of a package, called by the release job of package.yml (input release) on pushes after the tests.
 #
 # On each push to the default branch whose tests passed, it opens or updates the release pull request (branch
 # datalogix/release) with the next version, from the Conventional Commits since the last tag, and its changelog. The
@@ -18,8 +15,8 @@ on:
         description: Stack of the package (laravel, php or js); js also writes the version to package.json and publishes to npm
       language:
         type: string
-        default: pt-BR
-        description: Language of the release pull request and of the changelog headings (pt-BR or en; other languages get pt-BR)
+        default: en
+        description: Language of the release pull request and of the changelog headings (en or pt-BR; other languages get en)
     secrets:
       # The release GitHub App, which opens the release pull request and pushes its branch: with the workflow token, the
       # pull request runs no workflows, so its required checks never report and a protected branch cannot merge it
@@ -74,7 +71,7 @@ jobs:
 
       - name: Release
         id: release
-        uses: datalogix/workflows/.github/actions/package-release@v2
+        uses: datalogix/workflows/.github/actions/package-release@v3
         with:
           stack: ${{ inputs.stack }}
           token: ${{ steps.token.outputs.token || github.token }}
@@ -101,7 +98,7 @@ jobs:
           ref: ${{ needs.release.outputs.tag }}
 
       - name: Setup JavaScript
-        uses: datalogix/workflows/.github/actions/setup-js@v2
+        uses: datalogix/workflows/.github/actions/setup-js@v3
         with:
           node-version: 24
 
@@ -114,7 +111,7 @@ jobs:
           registry-url: https://registry.npmjs.org
 
       - name: Publish to npm
-        uses: datalogix/workflows/.github/actions/package-release@v2
+        uses: datalogix/workflows/.github/actions/package-release@v3
         with:
           mode: npm
           tag: ${{ needs.release.outputs.tag }}

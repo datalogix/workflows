@@ -9,7 +9,7 @@ Next and Nuxt apps, and Vue and React single-page apps built with Vite, call `pr
 After the [organization setup](../organization-setup.md), from the library folder:
 
 ```bash
-npx --allow-git=root github:datalogix/workflows#v2 setup
+npx --allow-git=root github:datalogix/workflows#v3 setup
 ```
 
 It detects a JavaScript library (a `package.json`, and not an app: neither `next` nor `nuxt` among its dependencies nor a `next.config.*` or `nuxt.config.*` file, and not a Vite single-page app, which has `vite` and `vue` or `react`, an `index.html` at the root and no `exports`, `main` or `module`) and asks you to confirm whether it is a library or an app, starting from the library (`--yes` takes it as detected). A `composer.json` at the root makes the folder a PHP project, with two exceptions that stay JavaScript: a Next or Nuxt app without a PHP entry point (`bin/console`, `public/index.php`, `web/index.php`, `craft` or a `*.php` file at the root), even when it has a PHP tool inside, and a `composer.json` only there for tooling (no `autoload`, only platform requirements such as `php` and `ext-*`, the default type, `library` or `project`, and no PHP in `src/`). Anything else, a Vite single-page app with PHP code (the frontend of a PHP app) or a WordPress theme, is PHP; `--stack js` sets it up as JavaScript anyway, with the kind its `package.json` says. To run PHP tooling in CI, use `lint-command` (the runner has PHP and Composer), e.g. `composer install --no-interaction && composer lint`. It asks whether you work alone on the library and, with a team, who must approve changes to `.github/`, and:
@@ -21,7 +21,7 @@ It detects a JavaScript library (a `package.json`, and not an app: neither `next
 
 It ends with the commit to make and the `protect` command to run after the first pull request.
 
-Claude and the risk gate can be turned on as in a Laravel package, with the `js` plugin and the high-risk paths of a JavaScript library: see [Claude and the risk gate (optional)](../laravel/package.md#claude-and-the-risk-gate-optional).
+Claude and the risk gate run as in a Laravel package, with the `js` plugin and the high-risk paths of a JavaScript library: see [Claude and the risk gate](../laravel/package.md#claude-and-the-risk-gate).
 
 Releases can be turned on as in a Laravel package, and also publish to npm with provenance (npm's trusted publishing, or an `NPM_TOKEN`): see [Package releases](../releases.md).
 
@@ -32,7 +32,7 @@ Copy [`examples/package.yml`](../../examples/package.yml) to `.github/workflows/
 ```yaml
 jobs:
   pipeline:
-    uses: datalogix/workflows/.github/workflows/package.yml@v2
+    uses: datalogix/workflows/.github/workflows/package.yml@v3
     secrets: inherit
     with:
       stack: js
@@ -41,10 +41,10 @@ jobs:
 After the first pull request shows its checks, protect the default branch from the library folder:
 
 ```bash
-npx --allow-git=root github:datalogix/workflows#v2 protect
+npx --allow-git=root github:datalogix/workflows#v3 protect
 ```
 
-It requires pull requests and the `pipeline / tests / all-checks` check, the same check as a Laravel package, and asks whether you work alone on the library (`--solo` / `--no-solo` answers it).
+It requires pull requests and the `pipeline / tests / tests` check, the same check as a Laravel package, and asks whether you work alone on the library (`--solo` / `--no-solo` answers it).
 
 `check` checks the workflow file, the ruleset and the code owners of `.github/`. No coverage report is uploaded yet, so there is no Codecov token to set.
 

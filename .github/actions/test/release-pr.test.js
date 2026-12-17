@@ -220,14 +220,16 @@ test('writes the sync pull request in English when the language is English', asy
   );
 });
 
-test('writes the pull request in Portuguese when the language has no fixed texts', async () => {
-  const result = await release('sync', {
-    compares: { 'develop...main': comparison([]) },
-    pulls: { 'main>develop': 7 },
-    env: { LANGUAGE: 'es' },
-  });
-  const patch = callsTo(result, 'gh').find((call) => call.includes('-X PATCH'));
-  expect(patch).toContain('Nada pendente: a `develop` já tem todas as mudanças da `main`.');
+test('writes the pull request in English when the language has no fixed texts or is empty', async () => {
+  for (const LANGUAGE of ['es', '']) {
+    const result = await release('sync', {
+      compares: { 'develop...main': comparison([]) },
+      pulls: { 'main>develop': 7 },
+      env: { LANGUAGE },
+    });
+    const patch = callsTo(result, 'gh').find((call) => call.includes('-X PATCH'));
+    expect(patch).toContain('Nothing pending: `develop` already has every change of `main`.');
+  }
 });
 
 test('fails when the comparison cannot be read', async () => {

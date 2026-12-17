@@ -5,8 +5,8 @@ on:
     inputs:
       language:
         type: string
-        default: pt-BR
-        description: Language of the comments (pt-BR or en; other languages get pt-BR)
+        default: en
+        description: Language of the comments (en or pt-BR; other languages get en)
     secrets:
       # The release GitHub App: merges pushed with the workflow token run no workflows, so the checks of the pull
       # requests above would stay on their old commit
@@ -55,7 +55,7 @@ jobs:
           permission-pull-requests: write
 
       - name: Update the pull requests based on this one
-        uses: datalogix/workflows/.github/actions/stacked@v2
+        uses: datalogix/workflows/.github/actions/stacked@v3
         with:
           branch: ${{ github.event.pull_request.head.ref }}
           pull-request: ${{ github.event.pull_request.number }}

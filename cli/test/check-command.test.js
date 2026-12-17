@@ -25,6 +25,8 @@ vi.mock('../kinds/project/relay.js', async (importOriginal) => ({
 beforeEach(() => vi.clearAllMocks());
 
 const LARAVEL_PACKAGE = JSON.stringify({ require: { 'illuminate/support': '^12.0' } });
+// The Claude layers and the risk gate off: these tests are about the command, not the layers
+const NO_LAYERS = { claude: false, review: false, securityReview: false, riskGate: false };
 
 /** A package folder set up as setup leaves it, and the GitHub it is checked against. */
 // A phpunit.xml that writes the Clover report the coverage check reads
@@ -36,7 +38,7 @@ async function packageFolder(t) {
     {
       'composer.json': LARAVEL_PACKAGE,
       'phpunit.xml': CLOVER_PHPUNIT,
-      [WORKFLOW_PATH]: await renderPackageWorkflow('', 'main'),
+      [WORKFLOW_PATH]: await renderPackageWorkflow('', 'main', NO_LAYERS),
       '.github/CODEOWNERS': '/.github/ @ana\n',
     },
     'check-',
@@ -72,7 +74,7 @@ test('exits with 0 on warnings only and with 1 on errors', async (t) => {
   expect(clack.outro).toHaveBeenCalledWith('0 error(s), 1 warning(s)');
   // Each warning with its hint, each item that is set up on a line of its own
   expect(clack.log.warn.mock.calls.map(([line]) => stripVTControlCharacters(line))).toStrictEqual([
-    'The default branch has no "datalogix" ruleset, so its checks may be only advice  → npx --allow-git=root github:datalogix/workflows#v2 protect',
+    'The default branch has no "datalogix" ruleset, so its checks may be only advice  → npx --allow-git=root github:datalogix/workflows#v3 protect',
   ]);
   expect(clack.log.success).toHaveBeenCalledWith('Code owners of .github/: @ana');
   expect(clack.log.success).toHaveBeenCalledWith('Clover report for the minimum coverage (100%)');
@@ -97,13 +99,13 @@ test('warns when no configuration file writes the Clover report, unless the chec
     [WORKFLOW_PATH]: workflow,
     '.github/CODEOWNERS': '/.github/ @ana\n',
   });
-  const workflow = await renderPackageWorkflow('', 'main');
+  const workflow = await renderPackageWorkflow('', 'main', NO_LAYERS);
   expect(await run(await folder(t, files(workflow), 'check-'), packageGitHub())).toBe(0);
   expect(clack.log.warn).toHaveBeenCalledWith(warning);
 
   for (const input of ['min-coverage: 0', 'tests: false', 'test-command: none']) {
     clack.log.warn.mockClear();
-    const off = workflow.concat(`    with:\n      ${input}\n`);
+    const off = workflow.concat(`      ${input}\n`);
     await run(await folder(t, files(off), 'check-'), packageGitHub());
     expect(clack.log.warn).not.toHaveBeenCalledWith(warning);
   }

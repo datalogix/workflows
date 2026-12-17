@@ -9,7 +9,7 @@ Claude follows the `core` and `js` plugins ([Claude's conventions](../claude.md)
 After the [organization setup](../organization-setup.md), from the app folder:
 
 ```bash
-npx --allow-git=root github:datalogix/workflows#v2 setup
+npx --allow-git=root github:datalogix/workflows#v3 setup
 ```
 
 It detects a JavaScript app (a `package.json` with `next` or `nuxt` among its dependencies or a `next.config.*` or `nuxt.config.*` file; `@sveltejs/kit` without `@sveltejs/package` or the `exports`, `main`, `module` or `svelte` fields a Svelte library publishes; `astro` without the fields an Astro integration publishes; `@react-router/dev` or `@remix-run/dev`, or a `react-router.config.*` or `remix.config.*` file (the `remix` package alone is Remix 3, another framework, and is not detected); or a Vue, React or Svelte single-page app built with Vite: `vite` and `vue`, `react` or `svelte` among its dependencies, an `index.html` at the root and none of those fields, which a component library has) and asks you to confirm whether it is an app or a library (`--stack js --kind app` answers it). A `composer.json` at the root makes the folder a PHP project, with two exceptions that stay JavaScript: a Next, Nuxt, SvelteKit, Astro, React Router or Remix app without a PHP entry point (`bin/console`, `public/index.php`, `web/index.php`, `craft` or a `*.php` file at the root), even when it has a PHP tool inside, and a `composer.json` only there for tooling (no `autoload`, only platform requirements such as `php` and `ext-*`, the default type, `library` or `project`, and no PHP in `src/`). Anything else, a Vite single-page app with PHP code (the frontend of a PHP app) or a WordPress theme, is PHP; `--stack js` sets it up as JavaScript anyway, with the kind its `package.json` says. To run PHP tooling in CI, use `lint-command` (the runner has PHP and Composer), e.g. `composer install --no-interaction && composer lint`. Then it asks, as for a Laravel app and in this order:
@@ -59,7 +59,7 @@ Remix 2 apps are set up like React Router ones, and stay Remix: Claude does not 
 After the first pull request shows its checks:
 
 ```bash
-npx --allow-git=root github:datalogix/workflows#v2 protect
+npx --allow-git=root github:datalogix/workflows#v3 protect
 ```
 
 The required checks are the same as a Laravel app's: `pipeline / tests / tests`, `pipeline / security / security` and `pipeline / gate / gate`, for the layers that are on.

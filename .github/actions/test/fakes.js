@@ -133,6 +133,8 @@ export async function runScript(script, { args = [], env = {}, event = {}, gh = 
         GITHUB_OUTPUT: join(dir, 'output'),
         GITHUB_STEP_SUMMARY: join(dir, 'summary'),
         GITHUB_EVENT_PATH: join(dir, 'event.json'),
+        // The tests read the Portuguese texts unless they set another language (empty is the default, English)
+        LANGUAGE: 'pt-BR',
         ...env,
       },
     });

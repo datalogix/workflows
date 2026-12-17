@@ -1,5 +1,5 @@
 name: Datalogix plugins
-description: Path of this repository's Claude Code plugin marketplace, at the same version as the workflows. The runner downloads the whole repository at the action's ref, so the plugins come from the same tag (v2) instead of the default branch.
+description: Path of this repository's Claude Code plugin marketplace, at the same version as the workflows. The runner downloads the whole repository at the action's ref, so the plugins come from the same tag (v3) instead of the default branch.
 
 inputs:
   stack:

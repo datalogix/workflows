@@ -2,7 +2,7 @@
 
 ## Working with Claude
 
-In apps, unless their workflow file turns a layer off (`claude: false` turns off `@claude` and the labels). Packages get `@claude`, the labels, the code review, the security review and the risk gate only when they turn them on: see [Claude and the risk gate (optional)](laravel/package.md#claude-and-the-risk-gate-optional).
+In apps and packages, unless their workflow file turns a layer off (`claude: false` turns off `@claude` and the labels; for packages, see [Claude and the risk gate](laravel/package.md#claude-and-the-risk-gate)).
 
 | You do                                                  | Claude does                                                                                                                                       |
 | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -14,7 +14,7 @@ In apps, unless their workflow file turns a layer off (`claude: false` turns off
 | — (every pull request)                                  | Reviews its security and blocks it on high-severity findings                                                                                      |
 | — (every pull request)                                  | Labels it `risk:low`, `risk:medium` or `risk:high` and blocks it until it has the approvals that risk requires                                    |
 | — (tests fail on a `claude/*` branch)                   | Reads the log and pushes a fix, up to 2 attempts per pull request, then asks for human review                                                     |
-| — (with `fix-security: true`, an open security finding on a `claude/*` branch) | Fixes it with a regression test and pushes, up to 2 attempts per pull request, then asks for human review |
+| — (unless `fix-security: false`, an open security finding on a `claude/*` branch) | Fixes it with a regression test and pushes, up to 2 attempts per pull request, then asks for human review |
 | Comment `@claude fix the CI` (any wording, in any language) on a pull request whose tests failed | Reads the log of the latest failed run and pushes a fix of what the pull request caused, or explains a failure it did not cause; once per comment |
 
 Only users with write access to the repository (write, maintain or admin) can trigger Claude, with `@claude`, a label (`claude-plan` included, also when an issue form adds it) or an assignment; for anyone else the run ends with a notice, and a `claude-plan` label they added is removed. On an issue, only the labels start Claude: mentioning `@claude` in its title or body does nothing, so an issue can talk about Claude without triggering it. `claude-plan` takes precedence over `claude`: an issue with both (or that gets `claude` while it is being planned) is only planned, and both labels are removed; add `claude` again after reading the plan to implement it. An implementation already started before `claude-plan` was added keeps running.

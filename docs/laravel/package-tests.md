@@ -1,6 +1,6 @@
 # Laravel package tests
 
-The `tests` job of [`package`](../reference.md#package) calls `laravel-package-tests`, and its check `pipeline / tests / all-checks` is required by the branch ruleset. Setting the package up: [Adding a Laravel package](package.md).
+The `tests` job of [`package`](../reference.md#package) calls `laravel-package-tests`, and its check `pipeline / tests / tests` is required by the branch ruleset. Setting the package up: [Adding a Laravel package](package.md).
 
 ## What it does
 
@@ -31,11 +31,11 @@ With `variants`, a `variant: <name>` job runs the tests once more per variant, o
 
 With a `test:browser` script in `composer.json`, a `browser` job runs it once: see [Browser tests](#browser-tests).
 
-A new push to a pull request cancels the previous run; runs on `main` always finish. The `all-checks` job passes only when every other job (the matrix, `lint`, `js`, the variants and `browser`) passed or was skipped, so the required check does not depend on the matrix job names.
+A new push to a pull request cancels the previous run; runs on `main` always finish. The `all-checks` job (check `tests`) passes only when every other job (the matrix, `lint`, `js`, the variants and `browser`) passed or was skipped, so the required check does not depend on the matrix job names.
 
 ## Public API
 
-With `api-check: true` (setup asks; `--api-check`), the lint job also runs, on pull requests, [`roave/backward-compatibility-check`](https://github.com/Roave/BackwardCompatibilityCheck) against the base branch: a removed public method, class or constant, a new required argument or a narrower type fails the check, with each break annotated on its line. The tool is installed in Composer's global folder, so it neither changes nor conflicts with the package's dependencies. It checks the PHP code only, not config keys or behavior: Claude's review covers those (see [Claude and the risk gate](package.md#claude-and-the-risk-gate-optional)).
+With `api-check: true` (setup asks; `--api-check`), the lint job also runs, on pull requests, [`roave/backward-compatibility-check`](https://github.com/Roave/BackwardCompatibilityCheck) against the base branch: a removed public method, class or constant, a new required argument or a narrower type fails the check, with each break annotated on its line. The tool is installed in Composer's global folder, so it neither changes nor conflicts with the package's dependencies. It checks the PHP code only, not config keys or behavior: Claude's review covers those (see [Claude and the risk gate](package.md#claude-and-the-risk-gate)).
 
 A break that is meant to be (a major version) passes when the pull request declares it, as [releases](../releases.md) read it: `!` before the colon of the title or of a commit (`feat!: …`, `feat(auth)!: …`) or a `BREAKING CHANGE:` footer in a commit. The breaks then show as warnings, and the release is a major. A break the pull request does not declare fails, with a message asking to declare it or to keep the API compatible; after fixing only the title, push again or re-run the job, since editing the title does not run the tests. A failure of the tool itself fails the check either way.
 
@@ -48,7 +48,7 @@ The matrix installs what `composer.json` requires, so an optional integration (a
 ```yaml
 jobs:
   pipeline:
-    uses: datalogix/workflows/.github/workflows/package.yml@v2
+    uses: datalogix/workflows/.github/workflows/package.yml@v3
     secrets: inherit
     with:
       variants: '[{"name": "octane", "require": "laravel/octane"}, {"name": "no-livewire", "remove": "livewire/livewire"}]'
@@ -94,7 +94,7 @@ The matrix runs on SQLite, the package's own connection: nothing is set for it. 
 ```yaml
 jobs:
   pipeline:
-    uses: datalogix/workflows/.github/workflows/package.yml@v2
+    uses: datalogix/workflows/.github/workflows/package.yml@v3
     secrets: inherit
     with:
       database: '["sqlite", "mysql", "postgres"]'
@@ -128,7 +128,7 @@ All matrix inputs are JSON strings. For example, a package that only supports La
 ```yaml
 jobs:
   pipeline:
-    uses: datalogix/workflows/.github/workflows/package.yml@v2
+    uses: datalogix/workflows/.github/workflows/package.yml@v3
     secrets: inherit
     with:
       php: '["8.3", "8.4", "8.5", "8.6"]'

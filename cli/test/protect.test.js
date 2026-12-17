@@ -39,12 +39,15 @@ const protectGitHub = ({ rulesets = [], latest = { number: 3, names: ALL }, rele
   });
 
 /** An app folder whose workflow file setup wrote for the answers. */
+// The risk gate on (off by default), so every check is required
 const project = async (t, answers, edit = (content) => content) =>
-  folder(t, { [WORKFLOW_PATH]: edit(await renderProjectWorkflow(answers)) }, 'protect-');
+  folder(t, { [WORKFLOW_PATH]: edit(await renderProjectWorkflow({ riskGate: true, ...answers })) }, 'protect-');
 
 /** A package folder with the workflow file of examples/package.yml. */
+// The Claude layers and the risk gate off: only the tests are required; `inputs` go into its with: block
+const NO_LAYERS = { claude: false, review: false, securityReview: false, riskGate: false };
 const packageFolder = async (t, inputs = '') =>
-  folder(t, { [WORKFLOW_PATH]: `${await renderPackageWorkflow('', 'main')}${inputs}` }, 'protect-');
+  folder(t, { [WORKFLOW_PATH]: `${await renderPackageWorkflow('', 'main', NO_LAYERS)}${inputs}` }, 'protect-');
 
 const run = (
   root,
@@ -169,24 +172,24 @@ test('stops on a package still on another version of the workflow, pointing at s
   const root = await packageFolder(t);
   const v1 = await folder(
     t,
-    { [WORKFLOW_PATH]: (await renderPackageWorkflow('', 'main')).replace('package.yml@v2', 'package.yml@v1') },
+    { [WORKFLOW_PATH]: (await renderPackageWorkflow('', 'main')).replace('package.yml@v3', 'package.yml@v1') },
     'protect-',
   );
   const github = protectGitHub({ latest: { number: 3, names: [PACKAGE_CHECK] } });
   expect(await run(v1, github, { flags: { yes: true, solo: true } })).toBe(1);
   expect(github.calls).toStrictEqual([]);
   expect(clack.log.error).toHaveBeenCalledWith(
-    `${WORKFLOW_PATH} does not call datalogix/workflows/.github/workflows/package.yml@v2, so its checks never run`,
+    `${WORKFLOW_PATH} does not call datalogix/workflows/.github/workflows/package.yml@v3, so its checks never run`,
   );
-  // On v2 it protects
+  // On v3 it protects
   expect(await run(root, github, { flags: { yes: true, solo: true } })).toBe(0);
   expect(requiredChecks(written(github))).toStrictEqual([PACKAGE_CHECK]);
 });
 
 test('stops on another major of the workflow, even its tags, and with --yes', async (t) => {
-  for (const version of ['v1', 'v3', 'v1.2.0']) {
+  for (const version of ['v1', 'v2', 'v2.21.0']) {
     const root = await project(t, { deploy: 'none', solo: true, incidents: true }, (content) =>
-      content.replace('project.yml@v2', `project.yml@${version}`),
+      content.replace('project.yml@v3', `project.yml@${version}`),
     );
     const github = protectGitHub();
     expect(await run(root, github)).toBe(1);
@@ -198,7 +201,7 @@ test('stops on another major of the workflow, even its tags, and with --yes', as
 test('protects a workflow file on a tag of its major', async (t) => {
   const github = protectGitHub();
   const root = await project(t, { deploy: 'none', solo: true, incidents: true }, (content) =>
-    content.replace('project.yml@v2', 'project.yml@v2.4.1'),
+    content.replace('project.yml@v3', 'project.yml@v3.4.1'),
   );
   expect(await run(root, github, { flags: {} })).toBe(0);
   expect(requiredChecks(written(github))).toStrictEqual(ALL);
@@ -208,10 +211,10 @@ test('protects a workflow file on a tag of its major', async (t) => {
 
 test('warns about a workflow file on a branch or a commit, and asks before protecting', async (t) => {
   const root = await project(t, { deploy: 'none', solo: true, incidents: true }, (content) =>
-    content.replace('project.yml@v2', 'project.yml@fix-gate'),
+    content.replace('project.yml@v3', 'project.yml@fix-gate'),
   );
   const warning = expect.stringMatching(
-    /^\.github\/workflows\/datalogix\.yml calls datalogix\/workflows\/\.github\/workflows\/project\.yml@fix-gate, not a release of v2\./,
+    /^\.github\/workflows\/datalogix\.yml calls datalogix\/workflows\/\.github\/workflows\/project\.yml@fix-gate, not a release of v3\./,
   );
   clack.confirm.mockResolvedValueOnce(false);
   const declined = protectGitHub();
@@ -262,8 +265,8 @@ test('stops when it cannot read the latest pull request', async (t) => {
 
 test('does not require the checks of layers turned off', async (t) => {
   const github = protectGitHub({ latest: { number: 4, names: ['pipeline / tests / tests'] } });
-  const root = await project(t, { deploy: 'none', solo: true, incidents: true }, (content) =>
-    content.replace('    with:\n', '    with:\n      security-review: false\n      risk-gate: false\n'),
+  const root = await project(t, { deploy: 'none', solo: true, incidents: true, riskGate: false }, (content) =>
+    content.replace('    with:\n', '    with:\n      security-review: false\n'),
   );
   expect(await run(root, github)).toBe(0);
   expect(requiredChecks(written(github))).toStrictEqual(['pipeline / tests / tests']);
@@ -271,11 +274,8 @@ test('does not require the checks of layers turned off', async (t) => {
 
 test('leaves out the status checks rule when every layer with a check is off', async (t) => {
   const github = protectGitHub({ latest: null });
-  const root = await project(t, { deploy: 'none', solo: true, incidents: true }, (content) =>
-    content.replace(
-      '    with:\n',
-      '    with:\n      tests: false\n      security-review: false\n      risk-gate: false\n',
-    ),
+  const root = await project(t, { deploy: 'none', solo: true, incidents: true, riskGate: false }, (content) =>
+    content.replace('    with:\n', '    with:\n      tests: false\n      security-review: false\n'),
   );
   expect(await run(root, github)).toBe(0);
   expect(written(github).rules).not.toContainEqual(expect.objectContaining({ type: 'required_status_checks' }));
@@ -418,7 +418,7 @@ test("suggests a team for a package whose ruleset requires code owners, like set
 
 test('does not require the package check when its tests are off', async (t) => {
   const github = protectGitHub({ latest: { number: 1, names: [] } });
-  const root = await packageFolder(t, '    with:\n      tests: false\n');
+  const root = await packageFolder(t, '      tests: false\n');
   expect(await run(root, github, { flags: { yes: true, solo: true }, repository: 'datalogix/package' })).toBe(0);
   expect(requiredChecks(written(github))).toStrictEqual([]);
 });

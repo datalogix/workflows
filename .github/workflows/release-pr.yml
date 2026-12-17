@@ -9,8 +9,8 @@ on:
         description: Branch deployed to production; the default branch is the development branch
       language:
         type: string
-        default: pt-BR
-        description: Language of the pull request texts (pt-BR or en; other languages get pt-BR)
+        default: en
+        description: Language of the pull request texts (en or pt-BR; other languages get en)
     secrets:
       # Optional GitHub App that opens the pull requests: pull requests opened with the workflow token run no workflows,
       # so their checks never report and the production branch cannot require them
@@ -56,7 +56,7 @@ jobs:
           permission-pull-requests: write
 
       - name: Open or update the pull request
-        uses: datalogix/workflows/.github/actions/release-pr@v2
+        uses: datalogix/workflows/.github/actions/release-pr@v3
         with:
           mode: ${{ github.ref == format('refs/heads/{0}', inputs.production-branch) && 'sync' || 'release' }}
           development-branch: ${{ github.event.repository.default_branch }}

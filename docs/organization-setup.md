@@ -5,7 +5,7 @@ Done once, before [adding the first project](laravel/app.md). Each step explains
 Steps 1 and 2 are required. Steps 3 and 4 are optional (the shared issue forms, and Nightwatch problems as issues) and are done by the `org` command, which also checks step 1. An organization admin runs it from any folder (from macOS or Linux, to deploy the relay), before setting up the projects:
 
 ```bash
-npx --allow-git=root github:datalogix/workflows#v2 org --org datalogix
+npx --allow-git=root github:datalogix/workflows#v3 org --org datalogix
 ```
 
 It checks the Claude GitHub App, creates the public `datalogix/.github` repository with the issue forms of this version, deploys the monitoring relay (it logs in to Cloudflare in the browser and asks for the relay's GitHub token, with a link that fills the token in), and lists what is left by hand. Running it again updates the issue forms, and the relay when you say so (also to replace its token). It stops before asking anything when the owner is not an organization or your `gh` login is not one of its admins, and tells you to make `.github` public when it is private. If the Cloudflare login fails, it still writes the issue forms and leaves the relay for the next run; a `relay.json` that names another organization's relay (copied from it) is replaced by a relay deployed for this one.
@@ -14,7 +14,7 @@ It checks the Claude GitHub App, creates the public `datalogix/.github` reposito
 
 Install the [Claude GitHub App](https://github.com/apps/claude) on the organization, with access to all repositories (or to every project that uses these workflows). `org` tells whether it is installed; that takes the `admin:org` scope (`gh auth refresh -s admin:org`).
 
-Packages that turn on a Claude layer ([Claude and the risk gate (optional)](laravel/package.md#claude-and-the-risk-gate-optional)) need it too: with access to all repositories, they get it.
+Packages need it too, unless they turn every Claude layer off ([Claude and the risk gate](laravel/package.md#claude-and-the-risk-gate)): with access to all repositories, they get it.
 
 **Why:** the workflows act as `claude[bot]` through this App. Its commits, comments and pull requests trigger the other workflows (tests, reviews) normally, which commits made with the default `GITHUB_TOKEN` would not.
 

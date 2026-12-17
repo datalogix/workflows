@@ -1,19 +1,22 @@
 import {
   afterInputs,
+  callsOlderMajor,
   flagOf,
   listOf,
   parseInputs,
   scalar,
   stackOf,
   templateBase,
+  inputLeadComments,
   withInputs,
 } from '../../lib/workflow-file.js';
-import { DEFAULT_LANGUAGE } from '../../lib/claude.js';
+import { DEFAULT_LANGUAGE, V2_LANGUAGE } from '../../lib/claude.js';
+import { offByDefault } from '../../lib/state.js';
 import { TOOL_INPUTS, toolAnswers, toolInputs } from '../../lib/tools.js';
 
 export { DEFAULT_LANGUAGE };
 
-export const PROJECT_REF = 'datalogix/workflows/.github/workflows/project.yml@v2';
+export const PROJECT_REF = 'datalogix/workflows/.github/workflows/project.yml@v3';
 // Default of the monitoring input of project.yml
 const DEFAULT_MONITORING = 'nightwatch';
 
@@ -48,21 +51,32 @@ const MANAGED = [
   ...TOOL_INPUTS,
 ];
 
-// The Claude workflows and the risk gate a project turns off, by answer and input (the layers question)
+// The Claude workflows a project turns off and the risk gate it turns on, by answer and input (the layers question)
 export const LAYERS = {
   claude: 'claude',
   review: 'review',
   securityReview: 'security-review',
   riskGate: 'risk-gate',
   fixCi: 'fix-ci',
+  fixSecurity: 'fix-security',
 };
-// Claude fixing the security findings of its own pull requests: off in project.yml, so only written when on
-export const FIX_SECURITY = 'fix-security';
+// The defaults of v2 that v3 changed: setup writes them when it moves a file to v3, so moving changes nothing
+const V2_DEFAULTS = { 'risk-gate': 'true', 'fix-security': 'false', language: V2_LANGUAGE };
 // Defaults of the approvals inputs of project.yml
 const APPROVALS = { approvalsMedium: ['approvals-medium', '1'], approvalsHigh: ['approvals-high', '1'] };
 
+/**
+ * The inputs of a project's workflow file, with the defaults of v2 that v3 changed written out (V2_DEFAULTS), so
+ * moving it to v3 changes nothing.
+ */
+export const projectInputs = (inputs, workflow = '') => ({
+  ...(callsOlderMajor(workflow, PROJECT_REF) ? V2_DEFAULTS : {}),
+  ...inputs,
+});
+
 /** Answers implied by a project's workflow file, used as defaults when setup runs again. */
-export function projectAnswers(inputs) {
+export function projectAnswers(fileInputs, workflow = '') {
+  const inputs = projectInputs(fileInputs, workflow);
   const environments = listOf(inputs['incident-environments']);
   const types = listOf(inputs['incident-types']);
   return {
@@ -90,7 +104,6 @@ export function projectAnswers(inputs) {
     extraInstructions: scalar(inputs['extra-instructions']),
     updateStacked: scalar(inputs['update-stacked'])?.toLowerCase() === 'true',
     keepFindings: flagOf(inputs['security-keep-findings']),
-    fixSecurity: scalar(inputs['fix-security'])?.toLowerCase() === 'true',
     // As written: the scripts compare them exactly, so check can tell a value they reject
     securityApprovalOn: scalar(inputs['security-approval-on']) || 'none',
     fixSecurityOn: scalar(inputs['fix-security-on']) || 'high',
@@ -106,7 +119,7 @@ export function projectTemplate(existing, branch) {
 /** The workflow file for the given answers, keeping unmanaged inputs of the existing file. */
 export async function renderProjectWorkflow(answers, existing = '', branch = 'main') {
   const managed = {};
-  const current = parseInputs(existing);
+  const current = projectInputs(parseInputs(existing), existing);
   // An input whose question was skipped (its answer is undefined) keeps its current value
   const keep = (input) => {
     if (current[input] !== undefined) managed[input] = current[input];
@@ -114,12 +127,11 @@ export async function renderProjectWorkflow(answers, existing = '', branch = 'ma
   // laravel is the default of project.yml: only another stack is written, first
   if (answers.stack === undefined) keep('stack');
   else if (answers.stack !== 'laravel') managed.stack = answers.stack;
+  // Only a layer off its default is written: false for most, true for the risk gate (offByDefault)
   for (const [answer, input] of Object.entries(LAYERS)) {
     if (answers[answer] === undefined) keep(input);
-    else if (answers[answer] === false) managed[input] = 'false';
+    else if (answers[answer] === offByDefault(answer)) managed[input] = String(answers[answer]);
   }
-  if (answers.fixSecurity === undefined) keep(FIX_SECURITY);
-  else if (answers.fixSecurity === true) managed[FIX_SECURITY] = 'true';
   if (answers.deploy && answers.deploy !== 'none') {
     managed.deploy = answers.deploy;
     if (answers.staging === false) managed.staging = 'false';
@@ -174,5 +186,5 @@ export async function renderProjectWorkflow(answers, existing = '', branch = 'ma
 
   const kept = Object.entries(current).filter(([key]) => !MANAGED.includes(key));
   const base = await templateBase(branch, managed['production-branch'], 'project.yml');
-  return withInputs(base, [...Object.entries(managed), ...kept], afterInputs(existing));
+  return withInputs(base, [...Object.entries(managed), ...kept], afterInputs(existing), inputLeadComments(existing));
 }

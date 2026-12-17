@@ -15,10 +15,15 @@ const rulesetOf = (checks = Object.values(PROJECT_CHECKS), options) => rulesetBo
 const LABELS = labelsFor(['production', 'staging']).map((label) => label.name);
 const PACKAGE_CHECK = PACKAGE_CHECKS.tests;
 
-/** State of a project whose workflow file setup wrote for the answers; `current` is read back from that file. */
+/**
+ * State of a project whose workflow file setup wrote for the answers, with the risk gate on (off by default) so every
+ * check is required; `current` is read back from that file.
+ */
 async function stateFor(answers, overrides = {}, edit = (content) => content) {
   // Pushes to the default branch run the workflow, as setup writes it
-  const workflow = edit(await renderProjectWorkflow(answers, '', overrides.defaultBranch ?? 'main'));
+  const workflow = edit(
+    await renderProjectWorkflow({ riskGate: true, ...answers }, '', overrides.defaultBranch ?? 'main'),
+  );
   return { ...APP_STATE, workflow, current: projectAnswers(parseInputs(workflow)), ...overrides };
 }
 
@@ -124,10 +129,10 @@ test('reports a workflow file that does not call the project workflow', async ()
 test('tells to update a workflow file still on an older major', async () => {
   const items = await run(
     await stateFor({ deploy: 'none', incidents: false }, {}, (content) =>
-      content.replace('project.yml@v2', 'project.yml@v1'),
+      content.replace('project.yml@v3', 'project.yml@v1'),
     ),
   );
-  const older = PROJECT_REF.replace('@v2', '@v1');
+  const older = PROJECT_REF.replace('@v3', '@v1');
   expect(titles(items, 'error')).toContain(`${WORKFLOW_PATH} calls ${older}: change it to ${PROJECT_REF}`);
 });
 
@@ -135,21 +140,21 @@ test('accepts a tag of the major, and warns about a workflow file on a branch or
   const on = async (version) =>
     run(
       await stateFor({ deploy: 'none', incidents: false }, {}, (content) =>
-        content.replace('project.yml@v2', `project.yml@${version}`),
+        content.replace('project.yml@v3', `project.yml@${version}`),
       ),
     );
-  const tagged = await on('v2.3.0');
+  const tagged = await on('v3.3.0');
   expect(titles(tagged, 'ok')).toContain(`${WORKFLOW_PATH} calls the project workflow`);
   expect(titles(tagged, 'warn')).not.toContainEqual(expect.stringContaining(WORKFLOW_PATH));
   for (const version of ['fix-gate', '0123abc']) {
     const items = await on(version);
-    const at = PROJECT_REF.replace('@v2', `@${version}`);
-    expect(titles(items, 'warn')).toContain(`${WORKFLOW_PATH} calls ${at}, not a release of v2`);
+    const at = PROJECT_REF.replace('@v3', `@${version}`);
+    expect(titles(items, 'warn')).toContain(`${WORKFLOW_PATH} calls ${at}, not a release of v3`);
     expect(titles(items, 'error')).not.toContainEqual(expect.stringContaining(WORKFLOW_PATH));
   }
-  for (const version of ['v3', 'v1.2.0']) {
+  for (const version of ['v2', 'v1.2.0']) {
     const items = await on(version);
-    const at = PROJECT_REF.replace('@v2', `@${version}`);
+    const at = PROJECT_REF.replace('@v3', `@${version}`);
     expect(titles(items, 'error')).toContain(`${WORKFLOW_PATH} calls ${at}: change it to ${PROJECT_REF}`);
   }
 });
@@ -284,7 +289,7 @@ test('shows the Nightwatch token of a Forge environment and accepts labels in an
 
 test('requires only the checks of the layers that are on', async () => {
   const answers = { deploy: 'none', solo: true, incidents: false };
-  const riskGateOff = (content) => content.replace('    with:\n', '    with:\n      risk-gate: false\n');
+  const riskGateOff = (content) => content.replace('      risk-gate: true\n', '');
   const rulesetTitles = async (state) =>
     (await run(state))
       .filter((item) => item.level !== 'ok' && item.title.startsWith('The ruleset'))
@@ -489,7 +494,13 @@ test('explains that a private repository on GitHub Free cannot be protected', as
   expect(titles(items, 'error')).toStrictEqual([]);
 });
 
-const PACKAGE_WORKFLOW = await renderPackageWorkflow('', 'main');
+// The Claude layers and the risk gate off: these tests are about the tests, the ruleset and the code owners
+const PACKAGE_WORKFLOW = await renderPackageWorkflow('', 'main', {
+  claude: false,
+  review: false,
+  securityReview: false,
+  riskGate: false,
+});
 
 /** A package set up as setup leaves it; `current` is read back from its workflow file, as collectState does. */
 const packageState = (overrides = {}) => {
@@ -525,10 +536,10 @@ test('reports a package without a workflow file, or with the project one', async
 });
 
 test('reports a package ruleset that requires the checks of its tests turned off', async () => {
-  const workflow = `${PACKAGE_WORKFLOW}    with:\n      tests: false\n`;
+  const workflow = `${PACKAGE_WORKFLOW}      tests: false\n`;
   const items = await run(packageState({ workflow, ruleset: rulesetOf([PACKAGE_CHECK]) }));
   expect(titles(items, 'error')).toStrictEqual([
-    'The ruleset requires pipeline / tests / all-checks, but that layer is off: every pull request waits for it',
+    'The ruleset requires pipeline / tests / tests, but that layer is off: every pull request waits for it',
   ]);
 });
 
@@ -591,7 +602,7 @@ test('warns about a missing Codecov token only when the package uploads coverage
         packageState({
           ruleset: rulesetOf([PACKAGE_CHECK]),
           codecovToken: false,
-          workflow: inputs ? `${PACKAGE_WORKFLOW}    with:\n      ${inputs}\n` : PACKAGE_WORKFLOW,
+          workflow: inputs ? `${PACKAGE_WORKFLOW}      ${inputs}\n` : PACKAGE_WORKFLOW,
         }),
       ),
       'warn',
@@ -1033,7 +1044,9 @@ test('fix-security and security-approval-on warn when the layers they read are o
     titles(
       await run(
         await stateFor({ solo: true, incidents: false }, {}, (content) =>
-          content.replace('    with:\n', `    with:\n${inputs.map((input) => `      ${input}\n`).join('')}`),
+          content
+            .replace('      risk-gate: true\n', '')
+            .replace('    with:\n', `    with:\n${inputs.map((input) => `      ${input}\n`).join('')}`),
         ),
       ),
       'warn',

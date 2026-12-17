@@ -48,8 +48,8 @@ inputs:
     description: (publish) Prefix of the branches of Claude's own pull requests
     default: claude/
   language:
-    description: Language of the fixed texts (pt-BR or en; other languages get pt-BR)
-    default: pt-BR
+    description: Language of the fixed texts (en or pt-BR; other languages get en)
+    default: en
   token:
     description: Token that reads and writes the pull request comments
     default: ${{ github.token }}

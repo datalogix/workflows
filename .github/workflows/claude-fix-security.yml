@@ -64,8 +64,8 @@ on:
         description: Extra instructions for this repository (no double quotes)
       language:
         type: string
-        default: pt-BR
-        description: Language of what Claude writes for the team (e.g. pt-BR, en; no double quotes); the fixed texts exist in pt-BR and en, other languages get pt-BR
+        default: en
+        description: Language of what Claude writes for the team (e.g. en, pt-BR; no double quotes); the fixed texts exist in en and pt-BR, other languages get en
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN:
         required: true
@@ -99,7 +99,7 @@ jobs:
 
       - name: Check whether to fix
         id: check
-        uses: datalogix/workflows/.github/actions/fix-security@v2
+        uses: datalogix/workflows/.github/actions/fix-security@v3
         with:
           fix-on: ${{ inputs.fix-on }}
           max-attempts: ${{ inputs.max-attempts }}
@@ -111,7 +111,7 @@ jobs:
       - name: Setup Laravel
         if: steps.check.outputs.fix == 'true' && contains(fromJSON('["laravel", "php"]'), inputs.stack)
         id: setup
-        uses: datalogix/workflows/.github/actions/setup-laravel@v2
+        uses: datalogix/workflows/.github/actions/setup-laravel@v3
         with:
           php-version: ${{ inputs.php-version }}
           node-version: ${{ inputs.node-version }}
@@ -120,14 +120,14 @@ jobs:
 
       - name: Setup JavaScript
         if: steps.check.outputs.fix == 'true' && inputs.stack == 'js'
-        uses: datalogix/workflows/.github/actions/setup-js@v2
+        uses: datalogix/workflows/.github/actions/setup-js@v3
         with:
           node-version: ${{ inputs.node-version }}
 
       - name: Locate the Datalogix plugins
         id: plugins
         if: steps.check.outputs.fix == 'true'
-        uses: datalogix/workflows/.github/actions/plugins@v2
+        uses: datalogix/workflows/.github/actions/plugins@v3
         with:
           stack: ${{ inputs.stack }}
           plugins: ${{ inputs.plugins }}
@@ -162,6 +162,6 @@ jobs:
 
       - name: Show Claude's error
         if: failure() && steps.claude.outcome == 'failure'
-        uses: datalogix/workflows/.github/actions/claude-error@v2
+        uses: datalogix/workflows/.github/actions/claude-error@v3
         with:
           execution-file: ${{ steps.claude.outputs.execution_file }}

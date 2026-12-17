@@ -17,7 +17,7 @@ import { coverageItems } from '../../lib/coverage.js';
 import { codeOwnerItems, createReport, ORG, PROTECT, rulesetItems, SETUP, workflowItems } from '../../lib/evaluate.js';
 import { driftPhrases, includedRefs, protectsBranch, rulesetDrift } from '../../lib/ruleset.js';
 import { answersReleaseApp, releaseAppSteps, releaseAppTask } from '../../lib/release-app.js';
-import { checksOn, readOrFail } from '../../lib/state.js';
+import { checksOn, layerOn, readOrFail } from '../../lib/state.js';
 import { codeOwnersStep, repositoryStep, soloStep } from '../../lib/steps.js';
 import { changedFiles, codeOwnersTask, TASK_FILES, workflowFileTask, workflowWarnings } from '../../lib/tasks.js';
 import { bold, clack, cyan, dim, orExit, question } from '../../lib/ui.js';
@@ -34,14 +34,7 @@ import {
   webhookUrl,
 } from './relay.js';
 import { deployedProductionBranch, hasReleaseApp, labelsFor, NO_ENVIRONMENT, textIn } from './state.js';
-import {
-  FIX_SECURITY,
-  LAYERS,
-  PROJECT_REF,
-  projectAnswers,
-  projectTemplate,
-  renderProjectWorkflow,
-} from './workflow.js';
+import { LAYERS, PROJECT_REF, projectAnswers, projectTemplate, renderProjectWorkflow } from './workflow.js';
 
 // What project.yml needs from a project, whatever its stack: the workflow file, labels, the Claude token, environments
 // with their deploy hook and health URL, the production branch and its release pull requests, the monitoring relay,
@@ -101,8 +94,8 @@ const relayHint = (registered) =>
     : registered
       ? '  empty to keep the current one'
       : '  empty to set it later; until then, problems do not become issues';
-// --layers claude,review,security-review,risk-gate,fix-ci,fix-security, or none: the inputs of LAYERS and fix-security
-const LAYER_CHOICES = [...Object.values(LAYERS), FIX_SECURITY];
+// --layers claude,review,security-review,risk-gate,fix-ci,fix-security, or none: the inputs of LAYERS
+const LAYER_CHOICES = Object.values(LAYERS);
 const layerChoices = (value) => (value.trim() === 'none' ? [] : value.split(',').map((choice) => choice.trim()));
 const validLayers = (value) =>
   layerChoices(value ?? '').every((choice) => LAYER_CHOICES.includes(choice))
@@ -644,25 +637,17 @@ function setupSteps(stack) {
               { value: 'security-review', label: 'Security review', hint: 'on every push; a required check' },
               { value: 'risk-gate', label: 'Risk gate', hint: 'human approvals by risk; a required check' },
               { value: 'fix-ci', label: 'Fix CI', hint: "with @claude, on Claude's pull requests" },
-              {
-                value: FIX_SECURITY,
-                label: 'Fix security',
-                hint: "with @claude, on Claude's pull requests; off by default",
-              },
+              { value: 'fix-security', label: 'Fix security', hint: "with @claude, on Claude's pull requests" },
             ],
-            // Fix security is off unless the workflow file turns it on
-            initialValues: [
-              ...Object.entries(LAYERS)
-                .filter(([answer]) => ctx.state.current?.[answer] !== false)
-                .map(([, input]) => input),
-              ...(ctx.state.current?.fixSecurity === true ? [FIX_SECURITY] : []),
-            ],
+            // Each layer is on unless the workflow file turns it off; the risk gate is off unless it turns it on
+            initialValues: Object.entries(LAYERS)
+              .filter(([answer]) => layerOn(ctx.state.current, answer))
+              .map(([, input]) => input),
             required: false,
           }),
         ),
       then: (answers) => {
         for (const [answer, input] of Object.entries(LAYERS)) answers[answer] = answers.layers.includes(input);
-        answers.fixSecurity = answers.layers.includes(FIX_SECURITY);
       },
     },
     languageStep(),
@@ -675,7 +660,7 @@ function setupSteps(stack) {
       id,
       flag,
       validate: validApprovals,
-      when: (a) => a.riskGate !== false && a.solo === false,
+      when: (a) => a.riskGate === true && a.solo === false,
       ask: async ({ header, ctx }) =>
         orExit(
           await clack.text({
@@ -1180,7 +1165,7 @@ async function setupWarnings(stack, answers, ctx) {
   securityInputItems({ warn: (title) => warnings.push(title), error: (title) => warnings.push(title) }, a, {
     claude: true,
     securityReview: a.securityReview !== false,
-    riskGate: a.riskGate !== false,
+    riskGate: layerOn(a, 'riskGate'),
   });
   return warnings;
 }
@@ -1417,7 +1402,7 @@ async function evaluate(
   securityInputItems(report, state.current, {
     claude: state.current?.claude !== false,
     securityReview: state.current?.securityReview !== false,
-    riskGate: state.current?.riskGate !== false,
+    riskGate: layerOn(state.current, 'riskGate'),
   });
 
   // Problems as issues (on by default) or deploy markers: the monitoring service's agent must be in the app

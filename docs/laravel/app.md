@@ -9,7 +9,7 @@ The setup command does almost everything. It needs [Node.js](https://nodejs.org)
 From the project folder:
 
 ```bash
-npx --allow-git=root github:datalogix/workflows#v2 setup
+npx --allow-git=root github:datalogix/workflows#v3 setup
 ```
 
 It first says what the folder looks like (a Laravel app has an `artisan` file) and asks you to confirm it; `--kind app` and `--stack laravel` answer it, and `--yes` takes what it detected. A folder that is neither a Laravel app nor a Laravel package (a Nuxt or Next app, a JavaScript library) is refused, as only Laravel is supported today; `--kind app` sets it up anyway, e.g. a repository not scaffolded yet. When `.github/workflows/datalogix.yml` already calls the package workflow, setup refuses to set the folder up as an app: remove the file first.
@@ -39,8 +39,8 @@ Then it asks one question at a time, with a progress bar showing how many are le
 | Database for the tests (`database`): SQLite (the default, not written), or a PostgreSQL, MySQL or MariaDB server started for the tests ([Test database](app-tests.md#test-database)); `--database` answers it | always |
 | Whether the tests run the `typecheck`, `lint` and `test` scripts of `package.json` (`js`) | `package.json` has one of them |
 | Whether the tests run the typecheck (`typecheck`) and, apart, the `test` script (`js-tests`) of `package.json`; `--no-typecheck` and `--no-js-tests` answer them | that script exists and the scripts run (`js`) |
-| Claude on issues and pull requests, and the risk gate: `@claude` (replies, the `claude` and `claude-plan` labels), code review, security review, risk gate and fix CI (all checked by default; each Claude workflow uses the Claude token's usage limits, and turning the security review or the risk gate off also drops its required check: setup says to run `protect` again when the ruleset still requires it) | always |
-| Language of what is written for the team (`pt-BR` by default; written to the workflow file only when it is another) | always |
+| Claude on issues and pull requests, and the risk gate: `@claude` (replies, the `claude` and `claude-plan` labels), code review, security review, risk gate and fix CI (all checked by default but the risk gate; each Claude workflow uses the Claude token's usage limits, and turning the security review or the risk gate off also drops its required check: setup says to run `protect` again when the ruleset still requires it) | always |
+| Language of what is written for the team (suggested from the repository's `CLAUDE.md` and `README.md`, `en` when they show none; written to the workflow file only when it is not `en`) | always |
 | Whether you work alone on the project | always |
 | Human approvals a medium-risk and a high-risk pull request need (`1` each by default) | a team project with the risk gate on |
 | Who must approve changes to `.github/` (your `gh` login by default; users or `@org/team`) | in team projects, or with `--code-owners` |
@@ -49,7 +49,7 @@ After a summary and your confirmation, it applies the changes with a progress ba
 
 - with a production branch, creates the missing branches (the production branch from the former production branch when it is renamed, else from the current default branch; the development branch from the current default branch, where the latest work is) and makes the development branch the default branch;
 - when a project that deploys leaves the two branches, makes the former production branch the default branch again;
-- writes `.github/workflows/datalogix.yml` from the template, with the repository's default branch (and the production branch) in the `push` trigger, keeping the inputs you added by hand under `with:` (without their comments, and comments after the values setup writes are lost); anything else you changed in the file is replaced (setup warns first);
+- writes `.github/workflows/datalogix.yml` from the template, with the repository's default branch (and the production branch) in the `push` trigger, keeping the inputs you added by hand under `with:` (with the comment lines right above each input it keeps; other comment lines, and comments after the values setup writes, are lost); anything else you changed in the file is replaced (setup warns first);
 - in team projects (or with `--code-owners`), writes the `/.github/` line of `.github/CODEOWNERS`, keeping its other lines;
 - creates the labels `claude`, `claude-plan`, `no-review`, `task` (issues the [task manager](../task-manager.md) follows) and `rollback`, plus `env:production` and `env:staging` for the environments it deploys, in the project's language, and translates the descriptions still left with the default text of the other language (descriptions written by hand are kept);
 - creates the `production` environment (and `staging`, when used) with the `DEPLOY_HOOK` secret and the `HEALTH_URL` variable, plus `NIGHTWATCH_TOKEN` on Forge when deploys are marked in Nightwatch;
@@ -66,7 +66,7 @@ After a summary and your confirmation, it applies the changes with a progress ba
 
 Secrets never appear on screen, in a command line or in a file: they go straight to GitHub (encrypted by `gh`) or to Cloudflare.
 
-Each question can also be answered with an option, which skips it (`--deploy forge --domain app.example.com --no-staging --solo`); see `npx --allow-git=root github:datalogix/workflows#v2 --help`. Unknown options and invalid values stop the command before anything changes. Run from another repository's folder, setup and protect ask before going on.
+Each question can also be answered with an option, which skips it (`--deploy forge --domain app.example.com --no-staging --solo`); see `npx --allow-git=root github:datalogix/workflows#v3 --help`. Unknown options and invalid values stop the command before anything changes. Run from another repository's folder, setup and protect ask before going on.
 
 ## Step 2: Do what setup cannot
 
@@ -122,7 +122,7 @@ Merge the test pull request.
 ## Step 5: Protect the default branch
 
 ```bash
-npx --allow-git=root github:datalogix/workflows#v2 protect
+npx --allow-git=root github:datalogix/workflows#v3 protect
 ```
 
 It stops when the workflow file is missing or calls another major (`project.yml@v1`, `@v3.0.0`; run setup first), even with `--yes`. A file that calls a branch or a commit (to test a change) gets a warning, and `protect` asks before going on (`--yes` goes on). It checks that the latest pull request ran the checks of the layers that are on (`tests`, `security-review`, `risk-gate`), then creates (or updates) a ruleset named `datalogix` for the default branch, and the production branch when the project has one and the [release GitHub App](../organization-setup.md#6-create-the-release-github-app). Private repositories on GitHub Free cannot be protected: `protect` says so and changes nothing (see [Branch ruleset](../verification-layers.md#branch-ruleset)).
@@ -144,7 +144,7 @@ A required check that never reports would leave every pull request waiting, whic
 ## Checking the app
 
 ```bash
-npx --allow-git=root github:datalogix/workflows#v2 check
+npx --allow-git=root github:datalogix/workflows#v3 check
 ```
 
-Lists what is set up and what is missing or different, without changing anything: the workflow file (an error when it calls another major, a warning when it calls a branch or a commit rather than a release of `v2`), labels, Claude token, environments and their secrets, whether each `HEALTH_URL` answers `200`, the database check, the production branch (exists, is not the default branch, and pushes to it and to the default branch run the workflow, following `push.branches` or `branches-ignore` patterns; a warning when staging is off), who opens the release pull requests (the release GitHub App, or GitHub Actions with the repository's permission, a warning when reading that permission needs admin access), whether merge commits are allowed for them (when the repository's settings can be read), the `datalogix` ruleset (an error when it is disabled or in evaluate mode or requires a check of a layer that is off, a warning when there is none, when it does not apply to the default branch, does not require pull requests or requires code owner approval in a project maintained alone) and whether it protects the production branch, the code owners of `.github/`, whether the Claude GitHub App reaches the repository (a warning when it reaches only selected repositories, or when reading it needs an organization admin with `admin:org`), whether `composer.json` requires `laravel/nightwatch` (or `sentry/sentry-laravel` with Sentry, `inspector-apm/inspector-laravel` with Inspector) when the service is on, and the relay registration (with Inspector, the key of each environment whose problems become issues). On private repositories on GitHub Free it warns that nothing can be protected. Errors break the workflows; warnings leave a layer weaker. Run it after updating these workflows, or when something does not work. Setup fixes most of what it reports.
+Lists what is set up and what is missing or different, without changing anything: the workflow file (an error when it calls another major, a warning when it calls a branch or a commit rather than a release of `v3`), labels, Claude token, environments and their secrets, whether each `HEALTH_URL` answers `200`, the database check, the production branch (exists, is not the default branch, and pushes to it and to the default branch run the workflow, following `push.branches` or `branches-ignore` patterns; a warning when staging is off), who opens the release pull requests (the release GitHub App, or GitHub Actions with the repository's permission, a warning when reading that permission needs admin access), whether merge commits are allowed for them (when the repository's settings can be read), the `datalogix` ruleset (an error when it is disabled or in evaluate mode or requires a check of a layer that is off, a warning when there is none, when it does not apply to the default branch, does not require pull requests or requires code owner approval in a project maintained alone) and whether it protects the production branch, the code owners of `.github/`, whether the Claude GitHub App reaches the repository (a warning when it reaches only selected repositories, or when reading it needs an organization admin with `admin:org`), whether `composer.json` requires `laravel/nightwatch` (or `sentry/sentry-laravel` with Sentry, `inspector-apm/inspector-laravel` with Inspector) when the service is on, and the relay registration (with Inspector, the key of each environment whose problems become issues). On private repositories on GitHub Free it warns that nothing can be protected. Errors break the workflows; warnings leave a layer weaker. Run it after updating these workflows, or when something does not work. Setup fixes most of what it reports.

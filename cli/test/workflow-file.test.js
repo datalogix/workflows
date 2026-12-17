@@ -4,8 +4,10 @@ import { packageAnswers, packageTemplate, renderPackageWorkflow } from '../kinds
 import { PROJECT_REF, projectAnswers, projectTemplate, renderProjectWorkflow } from '../kinds/project/workflow.js';
 import {
   droppedInputComments,
+  dropsInputComments,
   hasChangesOutsideInputs,
   hasInputComments,
+  inputLeadComments,
   inputComment,
   lf,
   listOf,
@@ -15,6 +17,7 @@ import {
   scalar,
   refStatus,
   usesRef,
+  withoutEvents,
 } from '../lib/workflow-file.js';
 
 /** Whether setup would replace lines of a project's workflow file, against the project template. */
@@ -53,11 +56,24 @@ test('omits the with block when every input keeps its default', async () => {
   expect(await changesOutside(content.replace('secrets: inherit', 'secrets: {}'))).toBe(true);
 });
 
-test('writes the package example as it is, with its commented list of optional inputs', async () => {
+test('writes the package example with the events of the layers that are on, and its commented list of optional inputs', async () => {
   const example = await readFile(new URL('../../examples/package.yml', import.meta.url), 'utf8');
-  expect(await renderPackageWorkflow('', 'main')).toBe(`${example.trimEnd()}\n`);
-  expect(await renderPackageWorkflow(example, 'main')).toBe(example);
+  // With every layer on (the default), its events and permissions are the example's
+  const all = await renderPackageWorkflow('', 'main');
+  expect(all.slice(0, all.indexOf('jobs:'))).toBe(example.slice(0, example.indexOf('jobs:')));
+  expect(await renderPackageWorkflow(example, 'main')).toBe(all);
   expect(hasChangesOutsideInputs(example, await packageTemplate('main'))).toBe(false);
+  // With every layer off, the events only the layers use are left out
+  const off = { claude: false, review: false, securityReview: false, riskGate: false };
+  const minimal = withoutEvents(example, [
+    'issues',
+    'issue_comment',
+    'pull_request_review_comment',
+    'pull_request_review',
+  ]);
+  const written = await renderPackageWorkflow('', 'main', off);
+  expect(written.slice(0, written.indexOf('jobs:'))).toBe(minimal.slice(0, minimal.indexOf('jobs:')));
+  expect(hasChangesOutsideInputs(written, await packageTemplate('main', off))).toBe(false);
   expect(hasInputComments(example)).toBe(false);
 });
 
@@ -107,11 +123,11 @@ test('keeps inputs it does not manage and reads answers back', async () => {
     tests: undefined,
     securityReview: undefined,
     riskGate: undefined,
-    language: 'pt-BR',
+    language: 'en',
     extraInstructions: undefined,
     updateStacked: false,
     keepFindings: undefined,
-    fixSecurity: false,
+    fixSecurity: undefined,
     securityApprovalOn: 'none',
     fixSecurityOn: 'high',
     pint: undefined,
@@ -191,15 +207,15 @@ test('runs on pushes to the default branch of the repository', async () => {
 
 test('writes the language only when it is not the default', async () => {
   const answers = { deploy: 'none', solo: true, incidents: true };
-  expect(parseInputs(await renderProjectWorkflow({ ...answers, language: 'pt-BR' })).language).toBe(undefined);
+  expect(parseInputs(await renderProjectWorkflow({ ...answers, language: 'en' })).language).toBe(undefined);
 
-  const english = await renderProjectWorkflow({ ...answers, language: ' en ' });
-  expect(parseInputs(english).language).toBe('en');
-  expect(projectAnswers(parseInputs(english)).language).toBe('en');
+  const portuguese = await renderProjectWorkflow({ ...answers, language: ' pt-BR ' });
+  expect(parseInputs(portuguese).language).toBe('pt-BR');
+  expect(projectAnswers(parseInputs(portuguese)).language).toBe('pt-BR');
 
   // Without an answer the current value stays; back to the default it is removed
-  expect(parseInputs(await renderProjectWorkflow(answers, english)).language).toBe('en');
-  expect(parseInputs(await renderProjectWorkflow({ ...answers, language: 'pt-BR' }, english)).language).toBe(undefined);
+  expect(parseInputs(await renderProjectWorkflow(answers, portuguese)).language).toBe('pt-BR');
+  expect(parseInputs(await renderProjectWorkflow({ ...answers, language: 'en' }, portuguese)).language).toBe(undefined);
 });
 
 test('keeps the incident lists setup does not ask about', async () => {
@@ -280,7 +296,7 @@ test('reads a workflow file with CRLF line ends, also in the template comparison
 
   const content = (await renderProjectWorkflow({ deploy: 'none' })).replace(/\n/g, '\r\n');
   expect(await changesOutside(content)).toBe(false);
-  expect(usesRef(content, PROJECT_REF)).toBe('v2');
+  expect(usesRef(content, PROJECT_REF)).toBe('v3');
   // A lone CR (old Mac line ends) is a line end too
   expect(lf('on:\r  push:\r\n')).toBe('on:\n  push:\n');
 });
@@ -310,26 +326,26 @@ test('reads comments in the push filter, and tells no push trigger from one with
 });
 
 test('reads the version of a reusable workflow from its uses key only', () => {
-  const ref = 'datalogix/workflows/.github/workflows/project.yml@v2';
+  const ref = 'datalogix/workflows/.github/workflows/project.yml@v3';
   const file = `    # uses: ${ref}\n    uses: "datalogix/workflows/.github/workflows/project.yml@v1"\n`;
   expect(usesRef(file, ref)).toBe('v1');
-  expect(usesRef('    # uses: datalogix/workflows/.github/workflows/project.yml@v2\n', ref)).toBe(null);
+  expect(usesRef('    # uses: datalogix/workflows/.github/workflows/project.yml@v3\n', ref)).toBe(null);
   // A step written as a list item
-  expect(usesRef(`      - uses: ${ref}\n`, ref)).toBe('v2');
+  expect(usesRef(`      - uses: ${ref}\n`, ref)).toBe('v3');
 });
 
 test('tells a release of the major from another major and from a branch or a commit', () => {
-  const ref = 'datalogix/workflows/.github/workflows/project.yml@v2';
+  const ref = 'datalogix/workflows/.github/workflows/project.yml@v3';
   const at = (version) => refStatus(`    uses: datalogix/workflows/.github/workflows/project.yml@${version}\n`, ref);
-  expect(at('v2')).toStrictEqual({ status: 'release', version: 'v2' });
-  expect(at('v2.10.3')).toStrictEqual({ status: 'release', version: 'v2.10.3' });
+  expect(at('v3')).toStrictEqual({ status: 'release', version: 'v3' });
+  expect(at('v3.10.3')).toStrictEqual({ status: 'release', version: 'v3.10.3' });
   expect(at('v1')).toStrictEqual({ status: 'other-major', version: 'v1' });
-  expect(at('v3')).toStrictEqual({ status: 'other-major', version: 'v3' });
+  expect(at('v2')).toStrictEqual({ status: 'other-major', version: 'v2' });
   expect(at('v1.2.0')).toStrictEqual({ status: 'other-major', version: 'v1.2.0' });
   expect(at('main')).toStrictEqual({ status: 'other-ref', version: 'main' });
   expect(at('feat/gate')).toStrictEqual({ status: 'other-ref', version: 'feat/gate' });
   expect(at('c771104')).toStrictEqual({ status: 'other-ref', version: 'c771104' });
-  expect(at('v2.1')).toStrictEqual({ status: 'other-ref', version: 'v2.1' });
+  expect(at('v3.1')).toStrictEqual({ status: 'other-ref', version: 'v3.1' });
   expect(refStatus(null, ref)).toStrictEqual({ status: 'missing', version: null });
   expect(refStatus('on: push\n', ref)).toStrictEqual({ status: 'missing', version: null });
 });
@@ -384,19 +400,19 @@ test('reads only what a package workflow file can say', () => {
     stack: 'laravel',
     tests: undefined,
     coverage: false,
-    // The Claude layers and the risk gate are off unless the file turns them on
-    claude: false,
-    review: false,
-    securityReview: false,
-    riskGate: false,
-    // On by default with claude: unknown unless the file says
+    // The Claude layers and the risk gate are on unless the file turns them off: unknown unless the file says
+    claude: undefined,
+    review: undefined,
+    securityReview: undefined,
+    riskGate: undefined,
     fixCi: undefined,
+    fixSecurity: undefined,
     keepFindings: undefined,
-    fixSecurity: false,
     securityApprovalOn: 'none',
     fixSecurityOn: 'high',
     updateStacked: false,
-    language: 'pt-BR',
+    release: false,
+    language: 'en',
     extraInstructions: undefined,
     apiCheck: false,
     drafts: undefined,
@@ -501,8 +517,10 @@ test('writes the layers, production, approvals and js inputs only when they leav
     js: false,
   };
   const content = await renderProjectWorkflow(answers);
+  // The risk gate is off by default: written when on
   expect(parseInputs(content)).toStrictEqual({
     review: 'false',
+    'risk-gate': 'true',
     'fix-ci': 'false',
     deploy: 'forge',
     production: 'manual',
@@ -526,6 +544,7 @@ test('writes the layers, production, approvals and js inputs only when they leav
     staging: true,
     production: 'auto',
     review: true,
+    riskGate: false,
     fixCi: true,
     approvalsMedium: '1',
     approvalsHigh: '1',
@@ -571,6 +590,37 @@ test('reads a push filter written on the push line, and a comment in column 0 in
   expect(pushBranches('on:\n  push: ~\n')).toBe(null);
   expect(pushBranches('on:\n# deploys\n  push:\n    branches: [main]\n  pull_request:\n')).toStrictEqual(['main']);
   expect(pushBranches('on:\n  push:\n# the branches that deploy\n    branches: [main]\n')).toStrictEqual(['main']);
+});
+
+test('writes back the comment lines above an input it keeps, and warns only about the others', async () => {
+  const existing = `${(await renderPackageWorkflow('', 'main', { drafts: false })).trimEnd()}
+      # livewire/blaze is not a dependency
+      variants: '[{"name": "blaze", "require": "livewire/blaze"}]'
+      # Pint's own step joins the tags
+      pint: false
+`;
+  expect(inputLeadComments(existing)).toStrictEqual({
+    variants: ['      # livewire/blaze is not a dependency'],
+    pint: ["      # Pint's own step joins the tags"],
+  });
+  const rendered = await renderPackageWorkflow(existing, 'main', { drafts: true });
+  expect(rendered).toContain(
+    `    with:\n      # livewire/blaze is not a dependency\n      variants: '[{"name": "blaze", "require": "livewire/blaze"}]'\n      # Pint's own step joins the tags\n      pint: false\n`,
+  );
+  expect(dropsInputComments(existing, rendered)).toBe(false);
+  expect(await renderPackageWorkflow(rendered, 'main', {})).toBe(rendered);
+
+  // The input goes away: so does its comment, with a warning; a comment above no input is not kept either
+  const withoutPint = existing.replace("      # Pint's own step joins the tags\n      pint: false\n", '');
+  expect(dropsInputComments(existing, withoutPint)).toBe(true);
+  const trailing = `${existing}      # the end\n`;
+  expect(dropsInputComments(trailing, await renderPackageWorkflow(trailing, 'main', {}))).toBe(true);
+
+  const project = (await renderProjectWorkflow({ deploy: 'forge' })).replace(
+    '      deploy: forge',
+    '      # Forge serves production\n      deploy: forge',
+  );
+  expect(await renderProjectWorkflow({ deploy: 'forge', staging: true }, project)).toBe(project);
 });
 
 test('counts as a comment of the with block only a line at the inputs indentation, not one of a multi-line value', () => {
